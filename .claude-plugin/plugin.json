@@ -1,0 +1,5 @@
+{
+  "name": "agent-office",
+  "version": "0.1.0",
+  "description": "A live office dashboard for Claude Code background agents: an orchestrator dispatches role sessions, each one sits at its desk, and you watch handoffs, status and token usage."
+}

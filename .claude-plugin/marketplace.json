@@ -1,0 +1,11 @@
+{
+  "name": "agent-office",
+  "owner": {"name": "agent-office"},
+  "plugins": [
+    {
+      "name": "agent-office",
+      "source": "./",
+      "description": "Live office dashboard for Claude Code background agents, with an orchestrator and default implement / pr-review / git agents."
+    }
+  ]
+}

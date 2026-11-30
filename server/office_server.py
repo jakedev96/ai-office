@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent
+UI_DIR = PACKAGE_ROOT / "ui"
+UI_FILE = UI_DIR / "index.html"
+AVATARS_DIR = UI_DIR / "avatars"
+AVATAR_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
+PROJECTS_DIR = Path.home() / ".claude" / "projects"
+SKILL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+SKILL_FILE_REF = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]*)\.skill\.md")
+SKILL_DIR_REF = re.compile(r"skills/([A-Za-z0-9][A-Za-z0-9_-]*)/")
+SKILL_INLINE_REF = re.compile(r"`/?(?:[A-Za-z0-9_-]+:)?([A-Za-z0-9][A-Za-z0-9_-]*)`")
+LINKED_DOC_REF = re.compile(r"([A-Za-z0-9_./~-]+\.md)")
+ACTIVE_POLL_SECONDS = 3
+IDLE_POLL_SECONDS = 15
+IS_WINDOWS = os.name == "nt"
+
+
+def default_config_path():
+    if IS_WINDOWS:
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "agent-office" / "config.json"
+
+
+def expand(path, workspace):
+    candidate = Path(os.path.expandvars(os.path.expanduser(str(path))))
+    return candidate if candidate.is_absolute() else workspace / candidate
+
+
+class Config:
+    def __init__(self, path):
+        self.path = Path(path)
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        self.raw = raw
+        self.workspace = Path(os.path.expanduser(raw["workspace"])).resolve()
+        self.office_dir = expand(raw.get("officeDir", ".office"), self.workspace)
+        self.events_file = self.office_dir / "events.jsonl"
+        self.archive_dir = self.office_dir / "_archive"
+        self.port = int(os.environ.get("OFFICE_PORT") or raw.get("port", 4777))
+        self.language = raw.get("language", "en")
+        self.theme = raw.get("theme", "rpg")
+        self.tokens = raw.get("tokens", True)
+        self.claude = shutil.which(raw.get("claudeBin") or "claude") or raw.get("claudeBin") or "claude"
+        self.terminal = raw.get("terminal") or []
+        self.roles = raw.get("roles", [])
+        self.role_keys = [role["key"] for role in self.roles]
+        self.orchestrator = raw.get("orchestrator", {})
+        self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
+        self.agent_dirs = [expand(d, self.workspace) for d in raw.get("agentDirs", [".claude/agents", "~/.claude/agents"])]
+        self.skill_dirs = [expand(d, self.workspace) for d in raw.get("skillDirs", [".claude/skills", "~/.claude/skills"])]
+        self.skill_dirs.append(PACKAGE_ROOT / "skills")
+
+    def public(self):
+        return {
+            "language": self.language,
+            "theme": self.theme,
+            "tokens": self.tokens,
+            "officeDir": str(self.office_dir),
+            "orchestrator": {k: self.orchestrator.get(k) for k in ("label", "initials", "avatar")},
+            "roles": [{k: role.get(k) for k in ("key", "label", "initials", "avatar")} for role in self.roles],
+        }
+
+
+CONFIG = None
+state_lock = threading.Lock()
+current = {"sessions": [], "orchestrators": [], "tasks": [], "events": [], "updatedAt": 0}
+known_sessions = {}
+known_handoffs = {}
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def role_of(name):
+    for role in sorted(CONFIG.role_keys, key=len, reverse=True):
+        if name.startswith(role + "-"):
+            return role
+    return None
+
+
+def session_status(raw):
+    return raw.get("state") or raw.get("status") or "unknown"
+
+
+def skill_matches(name):
+    return name == CONFIG.orchestrator_skill or name.endswith(":" + CONFIG.orchestrator_skill)
+
+
+class TranscriptUsage:
+    def __init__(self):
+        self.offset = 0
+        self.by_message = {}
+        self.last_context = 0
+        self.model = None
+        self.agent_setting = None
+        self.loaded_orchestrator = False
+
+    def feed(self, path):
+        try:
+            size = path.stat().st_size
+        except OSError:
+            return
+        if size < self.offset:
+            self.__init__()
+        if size == self.offset:
+            return
+        with path.open("rb") as fh:
+            fh.seek(self.offset)
+            chunk = fh.read(size - self.offset)
+        end = chunk.rfind(b"\n")
+        if end == -1:
+            return
+        self.offset += end + 1
+        for line in chunk[:end].splitlines():
+            self.consume(line)
+
+    def consume(self, line):
+        try:
+            entry = json.loads(line)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return
+        kind = entry.get("type")
+        if kind == "agent-setting":
+            self.agent_setting = entry.get("agentSetting")
+            return
+        if kind == "user":
+            content = (entry.get("message") or {}).get("content")
+            if isinstance(content, str) and "<command-name>" in content:
+                for name in re.findall(r"<command-name>/?([^<]+)</command-name>", content):
+                    if skill_matches(name.strip()):
+                        self.loaded_orchestrator = True
+            return
+        if kind != "assistant":
+            return
+        message = entry.get("message") or {}
+        usage = message.get("usage") or {}
+        if usage:
+            counts = (
+                usage.get("input_tokens") or 0,
+                usage.get("cache_creation_input_tokens") or 0,
+                usage.get("cache_read_input_tokens") or 0,
+                usage.get("output_tokens") or 0,
+            )
+            self.by_message[message.get("id") or entry.get("uuid")] = counts
+            self.last_context = counts[0] + counts[1] + counts[2]
+            self.model = message.get("model") or self.model
+        if not self.loaded_orchestrator:
+            for block in message.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Skill" \
+                        and skill_matches(str((block.get("input") or {}).get("skill", ""))):
+                    self.loaded_orchestrator = True
+                    break
+
+    def is_orchestrator(self):
+        return self.agent_setting == "orchestrator" or self.loaded_orchestrator
+
+    def totals(self):
+        sums = [0, 0, 0, 0]
+        for counts in self.by_message.values():
+            for i, value in enumerate(counts):
+                sums[i] += value
+        return sums
+
+
+transcript_cache = {}
+transcript_paths = {}
+
+
+def project_dir(cwd):
+    return PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", cwd or str(CONFIG.workspace))
+
+
+def find_transcript(item):
+    key = item.get("sessionId") or item.get("id") or item.get("name")
+    if key in transcript_paths:
+        return transcript_paths[key]
+    folder = project_dir(item.get("cwd"))
+    for candidate_id in (item.get("sessionId"), item.get("id")):
+        if not candidate_id:
+            continue
+        candidate = folder / f"{candidate_id}.jsonl"
+        if candidate.is_file():
+            transcript_paths[key] = candidate
+            return candidate
+        if PROJECTS_DIR.is_dir():
+            for match in PROJECTS_DIR.glob(f"*/{candidate_id}.jsonl"):
+                transcript_paths[key] = match
+                return match
+    name = item.get("name")
+    if not name or not folder.is_dir():
+        return None
+    marker = f'"agentName":"{name}"'.encode()
+    since = (item.get("startedAt") or 0) / 1000 - 120
+    for candidate in sorted(folder.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True):
+        if candidate.stat().st_mtime < since:
+            break
+        with candidate.open("rb") as fh:
+            if marker in fh.read(4096):
+                transcript_paths[key] = candidate
+                return candidate
+    return None
+
+
+def usage_of(path):
+    tracker = transcript_cache.setdefault(path, TranscriptUsage())
+    tracker.feed(path)
+    return tracker
+
+
+def session_tokens(path):
+    main = usage_of(path)
+    sums = main.totals()
+    subagents = 0
+    sub_dir = path.with_suffix("") / "subagents"
+    if sub_dir.is_dir():
+        for sub_path in sub_dir.glob("*.jsonl"):
+            subagents += 1
+            for i, value in enumerate(usage_of(sub_path).totals()):
+                sums[i] += value
+    return {
+        "input": sums[0], "cacheWrite": sums[1], "cacheRead": sums[2], "output": sums[3],
+        "total": sum(sums), "context": main.last_context, "model": main.model, "subagents": subagents,
+    }
+
+
+def read_sessions():
+    try:
+        out = subprocess.run(
+            [CONFIG.claude, "agents", "--json", "--all"],
+            capture_output=True, text=True, encoding="utf-8", timeout=15,
+        ).stdout
+        raw = json.loads(out or "[]")
+    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+        return None
+    sessions = []
+    orchestrators = []
+    for item in raw:
+        name = item.get("name") or ""
+        role = role_of(name)
+        path = None
+        try:
+            path = find_transcript(item)
+        except OSError:
+            path = None
+        tokens = session_tokens(path) if (path and CONFIG.tokens) else None
+        entry = {
+            "id": item.get("id") or item.get("sessionId"),
+            "name": name,
+            "status": session_status(item),
+            "busy": item.get("status") == "busy",
+            "startedAt": item.get("startedAt"),
+            "tokens": tokens,
+        }
+        if item.get("kind") == "background" and role is not None:
+            sessions.append({**entry, "role": role})
+        elif path and usage_of(path).is_orchestrator():
+            orchestrators.append({**entry, "role": "orchestrator"})
+    return {"sessions": sessions, "orchestrators": orchestrators}
+
+
+def parse_front_matter(text):
+    meta = {}
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            for line in text[3:end].splitlines():
+                if ":" in line:
+                    key, value = line.split(":", 1)
+                    meta[key.strip()] = value.strip()
+    return meta
+
+
+def front_matter_field(text, field):
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    if end == -1:
+        return ""
+    lines = text[3:end].splitlines()
+    for i, line in enumerate(lines):
+        if not line.startswith(field + ":"):
+            continue
+        value = line.split(":", 1)[1].strip()
+        if value not in (">", ">-", "|", "|-"):
+            return value.strip("'\"")
+        folded = []
+        for follow in lines[i + 1:]:
+            if follow and not follow[0].isspace():
+                break
+            folded.append(follow.strip())
+        return " ".join(part for part in folded if part)
+    return ""
+
+
+def skill_path(name):
+    if not SKILL_NAME.match(name):
+        return None
+    for folder in CONFIG.skill_dirs:
+        for candidate in (folder / f"{name}.skill.md", folder / name / "SKILL.md"):
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def skill_refs(text):
+    found = []
+    for line in text.splitlines():
+        found.extend(SKILL_FILE_REF.findall(line))
+        found.extend(SKILL_DIR_REF.findall(line))
+        found.extend(SKILL_INLINE_REF.findall(line))
+    return found
+
+
+def agent_definition(key):
+    role = next((r for r in CONFIG.roles if r["key"] == key), {})
+    if role.get("agentFile"):
+        path = expand(role["agentFile"], CONFIG.workspace)
+        if path.is_file():
+            return path
+    for folder in CONFIG.agent_dirs:
+        candidate = folder / f"{key}.md"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def linked_docs(text, base):
+    docs = []
+    workspace = CONFIG.workspace.resolve()
+    for ref in LINKED_DOC_REF.findall(text):
+        for root in (CONFIG.workspace, base):
+            candidate = expand(ref, root).resolve()
+            if candidate.is_file() and (workspace in candidate.parents or base.resolve() in candidate.parents) \
+                    and candidate.name.endswith(".agent.md"):
+                docs.append(candidate)
+                break
+    return docs
+
+
+def role_info(key):
+    if key == "orchestrator":
+        definition_path = skill_path(CONFIG.orchestrator_skill)
+    else:
+        definition_path = agent_definition(key)
+    definition = read_text(definition_path) if definition_path else ""
+    texts = [definition]
+    extra = linked_docs(definition, definition_path.parent) if definition_path else []
+    texts.extend(read_text(doc) for doc in extra)
+    names = []
+    for text in texts:
+        for name in skill_refs(text):
+            if name not in names and name != CONFIG.orchestrator_skill and skill_path(name):
+                names.append(name)
+    return {
+        "model": front_matter_field(definition, "model") or None,
+        "description": front_matter_field(definition, "description"),
+        "agentFile": str(definition_path) if definition_path else None,
+        "skills": [
+            {"name": name, "description": front_matter_field(read_text(skill_path(name)), "description")}
+            for name in names
+        ],
+    }
+
+
+def read_roles():
+    return {key: role_info(key) for key in ["orchestrator", *CONFIG.role_keys]}
+
+
+def read_tasks():
+    tasks = []
+    if not CONFIG.office_dir.is_dir():
+        return tasks
+    for task_dir in sorted(CONFIG.office_dir.iterdir()):
+        if not task_dir.is_dir() or task_dir.name.startswith("_"):
+            continue
+        handoffs = []
+        for file in sorted(task_dir.glob("*.md")):
+            meta = parse_front_matter(read_text(file))
+            handoffs.append({
+                "file": f"{task_dir.name}/{file.name}",
+                "role": meta.get("role", file.stem.split("-")[0]),
+                "status": meta.get("status", "?"),
+                "mtime": file.stat().st_mtime * 1000,
+            })
+        tasks.append({"slug": task_dir.name, "handoffs": handoffs})
+    return tasks
+
+
+def append_event(event):
+    CONFIG.office_dir.mkdir(parents=True, exist_ok=True)
+    with CONFIG.events_file.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def load_events(limit=200):
+    if not CONFIG.events_file.exists():
+        return []
+    events = []
+    for line in read_text(CONFIG.events_file).splitlines()[-limit:]:
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return events
+
+
+def diff_and_record(sessions, tasks, first_run):
+    now = time.time() * 1000
+    for session in sessions:
+        previous = known_sessions.get(session["id"])
+        if previous is None and not first_run:
+            append_event({"at": now, "type": "dispatch", "session": session["name"], "role": session["role"]})
+        elif previous is not None and previous != session["status"]:
+            append_event({"at": now, "type": "status", "session": session["name"], "role": session["role"],
+                          "from": previous, "to": session["status"]})
+        known_sessions[session["id"]] = session["status"]
+    for task in tasks:
+        for handoff in task["handoffs"]:
+            if handoff["file"] not in known_handoffs and not first_run:
+                append_event({"at": now, "type": "handoff", "file": handoff["file"], "role": handoff["role"],
+                              "status": handoff["status"]})
+            known_handoffs[handoff["file"]] = handoff["mtime"]
+
+
+def poller():
+    first_run = True
+    while True:
+        snapshot = read_sessions()
+        tasks = read_tasks()
+        with state_lock:
+            if snapshot is not None:
+                diff_and_record(snapshot["sessions"], tasks, first_run)
+                current["sessions"] = snapshot["sessions"]
+                current["orchestrators"] = snapshot["orchestrators"]
+                first_run = False
+            current["tasks"] = tasks
+            current["events"] = load_events()
+            current["updatedAt"] = time.time() * 1000
+        active = any(s["status"] in ("working", "blocked") or s["busy"] for s in current["sessions"])
+        time.sleep(ACTIVE_POLL_SECONDS if active else IDLE_POLL_SECONDS)
+
+
+def has_active_session(slug):
+    suffix = "-" + slug
+    return any(
+        s["name"].endswith(suffix) and (s["status"] in ("working", "blocked") or s["busy"])
+        for s in current["sessions"]
+    )
+
+
+def valid_slug(slug):
+    if not slug or slug in (".", "..") or ".." in slug or "/" in slug or "\\" in slug or "\0" in slug or ":" in slug:
+        return False
+    return not slug.startswith("_") and not slug.startswith(".")
+
+
+def archive_task(slug):
+    if not valid_slug(slug):
+        return 400, "invalid slug"
+    root = CONFIG.office_dir.resolve()
+    source = (CONFIG.office_dir / slug).resolve()
+    if root not in source.parents or source.parent != root or not source.is_dir():
+        return 404, "task not found"
+    with state_lock:
+        if has_active_session(slug):
+            return 409, "a session for this task is still active"
+        CONFIG.archive_dir.mkdir(exist_ok=True)
+        destination = CONFIG.archive_dir / slug
+        n = 1
+        while destination.exists():
+            destination = CONFIG.archive_dir / f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}-{n}"
+            n += 1
+        try:
+            shutil.move(str(source), str(destination))
+        except OSError as err:
+            return 500, f"archive failed: {err.strerror or err}"
+        append_event({"at": time.time() * 1000, "type": "archive", "slug": slug})
+        for key in [k for k in known_handoffs if k.startswith(slug + "/")]:
+            del known_handoffs[key]
+        current["tasks"] = read_tasks()
+        current["events"] = load_events()
+        current["updatedAt"] = time.time() * 1000
+    return 200, "ok"
+
+
+def terminal_command(session):
+    if not CONFIG.terminal:
+        return None
+    values = {"title": session["name"], "session": session["id"], "claude": CONFIG.claude,
+              "workspace": str(CONFIG.workspace)}
+    return [part.format(**values) for part in CONFIG.terminal]
+
+
+def open_session(session_id):
+    with state_lock:
+        session = next((s for s in current["sessions"] if s["id"] == session_id), None)
+    if session is None:
+        return 404, "session not found"
+    command = terminal_command(session)
+    if not command:
+        return 501, f"no terminal configured; run: claude attach {session_id}"
+    kwargs = {"cwd": str(CONFIG.workspace), "stdin": subprocess.DEVNULL,
+              "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if IS_WINDOWS:
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        process = subprocess.Popen(command, **kwargs)
+    except OSError as err:
+        return 500, f"could not open the terminal: {err.strerror or err}"
+    threading.Thread(target=process.wait, daemon=True).start()
+    with state_lock:
+        append_event({"at": time.time() * 1000, "type": "open", "session": session["name"]})
+        current["events"] = load_events()
+        current["updatedAt"] = time.time() * 1000
+    return 200, "ok"
+
+
+def inside(target, roots):
+    resolved = target.resolve()
+    return any(root.resolve() in resolved.parents for root in roots)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        return
+
+    def send_body(self, status, body, content_type):
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, payload):
+        self.send_body(200, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def not_found(self):
+        self.send_body(404, "not found", "text/plain; charset=utf-8")
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if url.path == "/":
+            self.send_body(200, UI_FILE.read_bytes(), "text/html; charset=utf-8")
+        elif url.path == "/api/config":
+            self.send_json(CONFIG.public())
+        elif url.path == "/api/state":
+            with state_lock:
+                payload = {**current, "roles": CONFIG.role_keys}
+            self.send_json(payload)
+        elif url.path == "/api/roles":
+            self.send_json(read_roles())
+        elif url.path == "/api/skill":
+            target = skill_path(query.get("name", [""])[0])
+            if target is None or not inside(target, CONFIG.skill_dirs):
+                self.not_found()
+                return
+            self.send_body(200, read_text(target), "text/plain; charset=utf-8")
+        elif url.path.startswith("/avatars/"):
+            target = (AVATARS_DIR / url.path[len("/avatars/"):]).resolve()
+            content_type = AVATAR_TYPES.get(target.suffix.lower())
+            if content_type is None or AVATARS_DIR.resolve() not in target.parents or not target.is_file():
+                self.not_found()
+                return
+            self.send_body(200, target.read_bytes(), content_type)
+        elif url.path == "/api/handoff":
+            target = (CONFIG.office_dir / query.get("file", [""])[0]).resolve()
+            if target.suffix != ".md" or CONFIG.office_dir.resolve() not in target.parents or not target.is_file():
+                self.not_found()
+                return
+            self.send_body(200, read_text(target), "text/plain; charset=utf-8")
+        else:
+            self.not_found()
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if url.path not in ("/api/archive", "/api/open"):
+            self.not_found()
+            return
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in (f"http://127.0.0.1:{CONFIG.port}", f"http://localhost:{CONFIG.port}"):
+            self.send_body(403, "origin not allowed", "text/plain; charset=utf-8")
+            return
+        if self.headers.get("X-Office") != "1":
+            self.send_body(400, "missing X-Office header", "text/plain; charset=utf-8")
+            return
+        query = parse_qs(url.query)
+        if url.path == "/api/open":
+            status, message = open_session(query.get("session", [""])[0])
+        else:
+            status, message = archive_task(query.get("slug", [""])[0])
+        self.send_body(status, message, "text/plain; charset=utf-8")
+
+
+def main():
+    global CONFIG
+    parser = argparse.ArgumentParser(description="Agent Office server")
+    parser.add_argument("--config", default=os.environ.get("AGENT_OFFICE_CONFIG") or str(default_config_path()))
+    args = parser.parse_args()
+    config_path = Path(args.config)
+    if not config_path.is_file():
+        print(f"Config not found: {config_path}. Run the office-setup skill in Claude Code first.", file=sys.stderr)
+        sys.exit(1)
+    CONFIG = Config(config_path)
+    threading.Thread(target=poller, daemon=True).start()
+    server = ThreadingHTTPServer(("127.0.0.1", CONFIG.port), Handler)
+    print(f"Agent Office at http://127.0.0.1:{CONFIG.port}  (Ctrl+C to stop)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

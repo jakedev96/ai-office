@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Office</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --surface-2: #ece9e3;
+  --ink: #1f1d1a;
+  --muted: #6d6860;
+  --line: #d8d3ca;
+  --accent: #c8643c;
+  --working: #2f6fdf;
+  --blocked: #d99a00;
+  --done: #2e9a5b;
+  --idle: #9a958c;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513;
+    --surface: #211f1c;
+    --surface-2: #2b2925;
+    --ink: #eeeae3;
+    --muted: #a19b91;
+    --line: #3a3732;
+    --accent: #e0835d;
+    --working: #5f95f2;
+    --blocked: #f0b630;
+    --done: #48bb78;
+    --idle: #77726a;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 16px 20px 8px;
+}
+header h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+header .meta { color: var(--muted); font-size: 12px; }
+header .tools { display: flex; align-items: baseline; gap: 12px; }
+#formation, #avatar-theme { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+header .meta .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--done); margin-right: 6px; vertical-align: middle; }
+header .meta.stale .dot { background: var(--blocked); }
+main {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px;
+  padding: 8px 20px 20px;
+}
+@media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 8px 16px 16px; } header { padding: 16px 16px 8px; } }
+
+.stage {
+  position: relative; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; box-shadow: var(--shadow); height: calc(100vh - 92px); min-height: 520px; overflow: hidden;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px;
+}
+@media (max-width: 900px) { .stage { height: auto; aspect-ratio: 3 / 4; min-height: 480px; } }
+.stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wire { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 6; fill: none; }
+.wire.live { stroke: var(--working); stroke-opacity: .55; animation: flow 1.2s linear infinite; }
+.wire.wait { stroke: var(--blocked); stroke-opacity: .7; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -20; } }
+
+.desk {
+  position: absolute; transform: translate(-50%, -50%); width: 132px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  cursor: grab; user-select: none; touch-action: none; z-index: 2;
+}
+.desk.dragging { cursor: grabbing; z-index: 6; }
+.desk.openable { cursor: pointer; }
+.desk.openable.dragging { cursor: grabbing; }
+.desk .sub.invite { color: var(--blocked); font-weight: 600; }
+.desk .sub.error { color: var(--blocked); word-break: break-word; }
+.desk img { pointer-events: none; }
+.desk .avatar {
+  position: relative; width: 52px; height: 52px; border-radius: 14px; background: var(--surface-2);
+  border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 15px;
+  color: var(--muted); transition: border-color .3s, color .3s, transform .3s;
+}
+.desk .avatar::after {
+  content: ""; position: absolute; left: 50%; bottom: -9px; width: 36px; height: 5px; transform: translateX(-50%);
+  border-radius: 3px; background: var(--line);
+}
+.desk .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.desk .avatar.emoji { font-size: 26px; }
+.desk .name { font-weight: 600; font-size: 13px; }
+.desk .sub { color: var(--muted); font-size: 11px; min-height: 15px; }
+.desk.working .avatar { border-color: var(--working); color: var(--working); animation: bob 1.4s ease-in-out infinite; }
+.desk.blocked .avatar { border-color: var(--blocked); color: var(--blocked); animation: alert 1s ease-in-out infinite; }
+.desk.done .avatar { border-color: var(--done); color: var(--done); }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+@keyframes alert { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--blocked) 25%, transparent); } }
+.typing { display: none; gap: 3px; position: absolute; top: -12px; right: -14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 6px; }
+.typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--working); animation: blink 1s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.desk.working .typing { display: flex; }
+.bubble { display: none; position: absolute; top: -14px; right: -16px; background: var(--blocked); color: #1f1d1a; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
+.desk.blocked .bubble { display: block; }
+
+.chips { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.chip {
+  display: flex; align-items: center; gap: 6px; font-size: 11px; background: var(--surface-2); border-radius: 8px;
+  padding: 2px 8px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
+  animation: pop .35s ease-out;
+}
+.chip b { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--idle); }
+.chip.working b { background: var(--working); }
+.chip.blocked b { background: var(--blocked); }
+.chip.done b { background: var(--done); }
+.chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip .tok { margin-left: auto; flex: none; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 15px; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+
+.boss .avatar { width: 68px; height: 68px; border-radius: 50%; font-size: 18px; border-color: var(--accent); color: var(--accent); background: var(--surface); }
+.boss .avatar::after { display: none; }
+.boss .skills-btn { left: 10px; }
+
+.packet {
+  position: absolute; width: 14px; height: 10px; border-radius: 2px; background: var(--accent);
+  box-shadow: 0 2px 6px rgba(0,0,0,.25); transform: translate(-50%, -50%); pointer-events: none; z-index: 5;
+}
+.packet.back { background: var(--done); border-radius: 50%; width: 12px; height: 12px; }
+
+aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px; min-width: 0; }
+.card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+.feed li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 12px; }
+.feed li.new { animation: pop .35s ease-out; }
+.feed time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.feed .k { font-weight: 600; }
+.empty { color: var(--muted); font-size: 12px; }
+.feed li.empty { display: block; }
+.task { border-top: 1px solid var(--line); padding: 8px 0; }
+.task:first-of-type { border-top: 0; padding-top: 0; }
+.task .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.task .slug { font-weight: 600; font-size: 13px; word-break: break-all; }
+.archive { flex: none; background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: inherit; font-size: 11px; padding: 1px 8px; cursor: pointer; opacity: .7; }
+.archive:hover:not(:disabled) { opacity: 1; background: var(--surface-2); color: var(--ink); }
+.archive.armed { opacity: 1; color: var(--blocked); border-color: var(--blocked); }
+.archive:disabled { cursor: not-allowed; opacity: .35; }
+.archive-error { color: var(--blocked); font-size: 11px; margin-bottom: 4px; word-break: break-word; }
+.handoff { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; padding: 4px 6px; border-radius: 6px; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.handoff:hover { background: var(--surface-2); }
+.tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); text-transform: uppercase; }
+.tag.done { color: var(--done); } .tag.blocked { color: var(--blocked); }
+
+dialog { width: min(820px, calc(100vw - 32px)); max-height: 85vh; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 0; box-shadow: var(--shadow); }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+dialog header { padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: center; }
+dialog header button { background: var(--surface-2); color: var(--ink); border: 0; border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; }
+dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.55 ui-monospace, "JetBrains Mono", Menlo, monospace; overflow: auto; max-height: calc(85vh - 56px); }
+.skills-btn {
+  position: absolute; top: -10px; left: 18px; z-index: 3; background: var(--surface); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; font: inherit; font-size: 10px; font-weight: 700;
+  cursor: pointer; opacity: .75;
+}
+.skills-btn:hover, .skills-btn:focus-visible { opacity: 1; color: var(--ink); background: var(--surface-2); }
+.role-body { padding: 16px; overflow: auto; max-height: calc(85vh - 56px); display: flex; flex-direction: column; gap: 12px; }
+.role-body .desc { margin: 0; color: var(--muted); font-size: 13px; }
+.role-body .facts { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.role-body .facts code { font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.role-body h3 { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+.skill-list { display: flex; flex-direction: column; gap: 4px; }
+.skill { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: inherit; font: inherit; cursor: pointer; }
+.skill:hover, .skill:focus-visible { background: var(--surface-2); }
+.skill strong { font: 600 12.5px ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.skill span { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--c); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="tools">
+    <select id="formation"></select>
+    <select id="avatar-theme"></select>
+    <div class="meta" id="meta"><span class="dot"></span></div>
+  </div>
+</header>
+<main>
+  <section class="stage" id="stage">
+    <svg id="wires"></svg>
+  </section>
+  <aside>
+    <div class="card">
+      <h2 data-i18n="legend"></h2>
+      <div class="legend">
+        <span style="--c: var(--working)" data-i18n="working"></span>
+        <span style="--c: var(--blocked)" data-i18n="blocked"></span>
+        <span style="--c: var(--done)" data-i18n="done"></span>
+        <span style="--c: var(--idle)" data-i18n="idle"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="timeline"></h2>
+      <ul class="feed" id="feed"></ul>
+    </div>
+    <div class="card">
+      <h2 data-i18n="tasks"></h2>
+      <div id="tasks"></div>
+    </div>
+  </aside>
+</main>
+<dialog id="role-info">
+  <header><strong id="role-info-title"></strong><button id="role-info-close" data-i18n="close"></button></header>
+  <div class="role-body" id="role-info-body"></div>
+</dialog>
+<dialog id="viewer">
+  <header><strong id="viewer-title"></strong><button id="viewer-close" data-i18n="close"></button></header>
+  <pre id="viewer-body"></pre>
+</dialog>
+<script>
+const STRINGS = {
+  en: {
+    title: "Agent Office", legend: "Legend", timeline: "Timeline", tasks: "Tasks and handoffs", close: "close",
+    working: "working", blocked: "waiting for you", done: "done", idle: "idle",
+    connecting: "connecting…", updated: "updated", offline: "server offline (run: office start)",
+    formations: "formations…", avatars: "avatars", formationTitle: "Arrange the desks", themeTitle: "Avatar theme",
+    dispatched: "Dispatched", handoff: "Handoff", archived: "Archived", opened: "Opened",
+    noEvents: "No events yet. They show up when the orchestrator dispatches something.",
+    noTasks: "No tasks in", archive: "archive", confirm: "confirm?", activeTask: "a session for this task is still active",
+    moveToArchive: "move to _archive/", waitingHandoffs: "waiting for handoffs…", cannotOpen: "Could not open.",
+    free: "free", activeCount: (a, n) => `${a} active · ${n} session(s)`, clickToAnswer: "click to answer",
+    supervising: "supervising", noActive: "no active tasks", open: "open", error: "error",
+    skills: "skills", skillsOf: "model and skills of", model: "model", inherited: "inherited",
+    referencedSkills: "referenced skills", noSkills: "No skills referenced by this agent.", loading: "loading…",
+    noDescription: "no description", noDefinition: "Agent definition not found.", restart: "restart the office server",
+    tokens: "tokens", noTranscript: "transcript not found", input: "input", cacheWrite: "cache write",
+    cacheRead: "cache read", output: "output", context: "current context", subagents: (n) => `includes ${n} subagent(s)`,
+  },
+  "pt-BR": {
+    title: "Escritório de Agentes", legend: "Legenda", timeline: "Linha do tempo", tasks: "Tarefas e handoffs", close: "fechar",
+    working: "trabalhando", blocked: "esperando você", done: "concluído", idle: "parado",
+    connecting: "conectando…", updated: "atualizado", offline: "servidor fora do ar (rode: office start)",
+    formations: "formações…", avatars: "avatares", formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
+    dispatched: "Despachou", handoff: "Handoff", archived: "Arquivou", opened: "Abriu",
+    noEvents: "Sem eventos ainda. Eles aparecem quando o orquestrador despachar algo.",
+    noTasks: "Nenhuma tarefa em", archive: "arquivar", confirm: "confirmar?", activeTask: "há sessão ativa dessa tarefa",
+    moveToArchive: "mover para _archive/", waitingHandoffs: "aguardando handoffs…", cannotOpen: "Não foi possível abrir.",
+    free: "livre", activeCount: (a, n) => `${a} ativa(s) · ${n} sessão(ões)`, clickToAnswer: "clique para responder",
+    supervising: "acompanhando", noActive: "sem tarefas ativas", open: "abrir", error: "erro",
+    skills: "skills", skillsOf: "ver modelo e skills de", model: "modelo", inherited: "herdado",
+    referencedSkills: "skills citadas", noSkills: "Nenhuma skill citada no agente.", loading: "carregando…",
+    noDescription: "sem descrição", noDefinition: "Definição do agente não encontrada.", restart: "reinicie o servidor do escritório",
+    tokens: "tokens", noTranscript: "transcrição não encontrada", input: "entrada", cacheWrite: "cache escrito",
+    cacheRead: "cache lido", output: "saída", context: "contexto atual", subagents: (n) => `inclui ${n} subagent(s)`,
+  },
+};
+
+const THEMES = {
+  classic: { en: "classic", "pt-BR": "clássico" },
+  rpg: { en: "RPG", "pt-BR": "RPG" },
+  pixel: { en: "pixel art", "pt-BR": "pixel art" },
+  space: { en: "spaceship", "pt-BR": "nave espacial" },
+  kitchen: { en: "kitchen", "pt-BR": "cozinha" },
+  heist: { en: "heist", "pt-BR": "assalto" },
+  noir: { en: "noir", "pt-BR": "noir" },
+  myth: { en: "mythology", "pt-BR": "mitologia" },
+};
+
+const ARCHETYPE_TITLES = {
+  rpg: {
+    en: { leader: "Guild Queen", planner: "Mage", investigator: "Ranger", builder: "Dwarf Smith", tester: "Paladin", auditor: "Inquisitor", explorer: "Rogue", scribe: "Scribe", judge: "High Priest", sage: "Elder Druid" },
+    "pt-BR": { leader: "Rainha da Guilda", planner: "Maga", investigator: "Patrulheira", builder: "Anão Ferreiro", tester: "Paladina", auditor: "Inquisidora", explorer: "Ladino", scribe: "Escriba", judge: "Sumo-Sacerdote", sage: "Druida Anciã" },
+  },
+  space: {
+    en: { leader: "Captain", planner: "Science Officer", investigator: "Sensors Officer", builder: "Engineer", tester: "Security Officer", auditor: "Compliance Officer", explorer: "Test Pilot", scribe: "Comms Officer", judge: "Admiral", sage: "Ship AI" },
+    "pt-BR": { leader: "Capitã", planner: "Cientista", investigator: "Oficial de Sensores", builder: "Engenheiro", tester: "Oficial de Segurança", auditor: "Oficial de Conformidade", explorer: "Piloto de Testes", scribe: "Oficial de Comunicações", judge: "Almirante", sage: "IA da Nave" },
+  },
+  kitchen: {
+    en: { leader: "Executive Chef", planner: "Menu Designer", investigator: "Taster", builder: "Line Cook", tester: "Pastry Chef", auditor: "Health Inspector", explorer: "Waiter", scribe: "Expediter", judge: "Food Critic", sage: "Recipe-Book Grandma" },
+    "pt-BR": { leader: "Chef Executiva", planner: "Criadora do Cardápio", investigator: "Provadora", builder: "Cozinheiro de Linha", tester: "Confeiteira", auditor: "Vigilância Sanitária", explorer: "Garçom", scribe: "Expedição", judge: "Crítico Gastronômico", sage: "Vó do Caderno de Receitas" },
+  },
+  heist: {
+    en: { leader: "Mastermind", planner: "Vault Planner", investigator: "Hacker", builder: "Safecracker", tester: "Alarm Specialist", auditor: "Inside Woman", explorer: "Getaway Driver", scribe: "Forger", judge: "The Boss", sage: "The Veteran" },
+    "pt-BR": { leader: "Mentora do Plano", planner: "Planta do Cofre", investigator: "Hacker", builder: "Arrombador", tester: "Especialista em Alarmes", auditor: "Infiltrada", explorer: "Motorista de Fuga", scribe: "Falsificadora", judge: "Chefão", sage: "Veterana" },
+  },
+  noir: {
+    en: { leader: "Chief", planner: "Strategist", investigator: "Detective", builder: "Forensic Expert", tester: "Beat Cop", auditor: "Internal Affairs", explorer: "Informant", scribe: "Reporter", judge: "Judge", sage: "Archivist" },
+    "pt-BR": { leader: "Delegada", planner: "Estrategista", investigator: "Detetive", builder: "Perito Forense", tester: "Policial de Ronda", auditor: "Corregedoria", explorer: "Informante", scribe: "Repórter", judge: "Juiz", sage: "Arquivista" },
+  },
+  myth: {
+    en: { leader: "Hera", planner: "Athena", investigator: "Artemis", builder: "Hephaestus", tester: "Amazon", auditor: "Argus, the hundred-eyed", explorer: "Theseus", scribe: "Iris, the messenger", judge: "Minos, the judge", sage: "Mnemosyne" },
+    "pt-BR": { leader: "Hera", planner: "Atena", investigator: "Ártemis", builder: "Hefesto", tester: "Amazona", auditor: "Argos, a de cem olhos", explorer: "Teseu", scribe: "Íris, a mensageira", judge: "Minos, o juiz", sage: "Mnemósine" },
+  },
+};
+ARCHETYPE_TITLES.pixel = ARCHETYPE_TITLES.rpg;
+
+const FORMATION_NAMES = {
+  circle: { en: "Circle", "pt-BR": "Círculo" },
+  pipeline: { en: "Pipeline", "pt-BR": "Pipeline" },
+  meeting: { en: "Meeting room", "pt-BR": "Sala de reunião" },
+  grid: { en: "Grid", "pt-BR": "Grade" },
+  pyramid: { en: "Pyramid", "pt-BR": "Pirâmide" },
+  vee: { en: "Flying V", "pt-BR": "Revoada em V" },
+  kanban: { en: "Kanban", "pt-BR": "Kanban" },
+  arena: { en: "Bleachers", "pt-BR": "Arquibancada" },
+  spiral: { en: "Spiral", "pt-BR": "Espiral" },
+  heart: { en: "Heart", "pt-BR": "Coração" },
+};
+
+let CONFIG = { language: "en", theme: "rpg", roles: [], orchestrator: {} };
+let T = STRINGS.en;
+const stage = document.getElementById("stage");
+const wires = document.getElementById("wires");
+const pageOpenedAt = Date.now();
+const seenEvents = new Set();
+let desks = {};
+let boss;
+let roles = [];
+const deskMeta = {};
+
+function t(key, ...args) {
+  const value = T[key] ?? STRINGS.en[key] ?? key;
+  return typeof value === "function" ? value(...args) : value;
+}
+
+function normalize(status, busy) {
+  if (status === "blocked") return "blocked";
+  if (status === "working" || busy) return "working";
+  if (status === "done" || status === "completed") return "done";
+  return "idle";
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const THEME_KEY = "agent-office-avatar-theme";
+let avatarTheme = "rpg";
+const avatarImgs = {};
+
+function avatarSrc(key) {
+  const archetype = deskMeta[key] && deskMeta[key].avatar;
+  return archetype ? `avatars/${avatarTheme}/${archetype}.svg` : null;
+}
+
+function avatarTitle(key) {
+  const archetype = deskMeta[key] && deskMeta[key].avatar;
+  const titles = ARCHETYPE_TITLES[avatarTheme];
+  return (titles && archetype && (titles[CONFIG.language] || titles.en)[archetype]) || "";
+}
+
+function applyAvatarTheme() {
+  Object.entries(avatarImgs).forEach(([key, img]) => {
+    img.src = avatarSrc(key);
+    img.title = avatarTitle(key);
+  });
+}
+
+function buildDesk(key, isBoss) {
+  const meta = deskMeta[key];
+  const desk = el("div", "desk" + (isBoss ? " boss" : ""));
+  const avatar = el("div", "avatar");
+  const src = avatarSrc(key);
+  if (src) {
+    const img = el("img");
+    img.alt = meta.initials;
+    avatarImgs[key] = img;
+    img.src = src;
+    img.title = avatarTitle(key);
+    img.onerror = () => { delete avatarImgs[key]; img.replaceWith(meta.initials); };
+    avatar.append(img);
+  } else {
+    avatar.append(meta.initials);
+  }
+  const typing = el("div", "typing");
+  typing.append(el("i"), el("i"), el("i"));
+  const skillsBtn = el("button", "skills-btn", t("skills"));
+  skillsBtn.type = "button";
+  skillsBtn.title = t("skillsOf") + " " + meta.label;
+  skillsBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+  skillsBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openRoleInfo(key, meta.label); });
+  avatar.append(typing, el("div", "bubble", "!"));
+  desk.append(skillsBtn, avatar, el("div", "name", meta.label), el("div", "sub"), el("div", "tokens"));
+  if (!isBoss) desk.append(el("div", "chips"));
+  makeDraggable(desk, key);
+  stage.append(desk);
+  return desk;
+}
+
+const CLICK_THRESHOLD = 5;
+const ERROR_MS = 5000;
+const targets = {};
+const deskErrors = {};
+let openingRole = null;
+
+function pickTarget(list) {
+  const state = (s) => normalize(s.status, s.busy);
+  return list.find((s) => state(s) === "blocked") || list.find((s) => state(s) === "working") || list[0] || null;
+}
+
+function showDeskError(role, text) {
+  deskErrors[role] = { text, until: Date.now() + ERROR_MS };
+  renderDesks(lastSessions);
+  setTimeout(() => renderDesks(lastSessions), ERROR_MS + 50);
+}
+
+async function openDesk(role) {
+  const target = targets[role];
+  if (!target || openingRole === role) return;
+  openingRole = role;
+  try {
+    const res = await fetch("/api/open?session=" + encodeURIComponent(target.id), { method: "POST", headers: { "X-Office": "1" } });
+    if (!res.ok) {
+      const line = ((await res.text()).split("\n")[0] || "").replace(/<[^>]*>/g, "").trim().slice(0, 80);
+      showDeskError(role, `${t("error")} ${res.status}: ${line}`);
+    }
+  } catch (err) {
+    showDeskError(role, t("offline"));
+  } finally {
+    openingRole = null;
+  }
+}
+
+const POSITIONS_KEY = "agent-office-desk-positions";
+
+function loadPositions() {
+  try { return JSON.parse(localStorage.getItem(POSITIONS_KEY)) || {}; } catch { return {}; }
+}
+
+function savePositions(positions) {
+  try { localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions)); } catch {}
+}
+
+let positions = loadPositions();
+
+function place(desk, x, y) {
+  desk.style.left = x + "px"; desk.style.top = y + "px";
+  desk.dataset.x = x; desk.dataset.y = y;
+}
+
+function updateWires() {
+  wires.querySelectorAll("path").forEach((path) => {
+    const desk = desks[path.dataset.role];
+    path.setAttribute("d", `M ${boss.dataset.x} ${boss.dataset.y} L ${desk.dataset.x} ${desk.dataset.y}`);
+  });
+}
+
+function layout() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const fallback = FORMATIONS.circle();
+  const saved = (key) => {
+    const spot = positions[key] || fallback[key] || { fx: .5, fy: .5 };
+    return [spot.fx * w, spot.fy * h];
+  };
+  place(boss, ...saved("orchestrator"));
+  wires.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  wires.innerHTML = "";
+  roles.forEach((role) => {
+    place(desks[role], ...saved(role));
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("class", "wire");
+    path.dataset.role = role;
+    wires.append(path);
+  });
+  updateWires();
+}
+
+function makeDraggable(desk, key) {
+  desk.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    const offsetX = down.clientX - rect.left - +desk.dataset.x;
+    const offsetY = down.clientY - rect.top - +desk.dataset.y;
+    desk.setPointerCapture(down.pointerId);
+    desk.classList.add("dragging");
+    let moved = false;
+    const move = (ev) => {
+      if (Math.hypot(ev.clientX - down.clientX, ev.clientY - down.clientY) > CLICK_THRESHOLD) moved = true;
+      const x = Math.min(rect.width - 40, Math.max(40, ev.clientX - rect.left - offsetX));
+      const y = Math.min(rect.height - 40, Math.max(40, ev.clientY - rect.top - offsetY));
+      place(desk, x, y);
+      updateWires();
+    };
+    const up = (ev) => {
+      desk.removeEventListener("pointermove", move);
+      desk.removeEventListener("pointerup", up);
+      desk.removeEventListener("pointercancel", up);
+      desk.classList.remove("dragging");
+      if (moved) {
+        positions[key] = { fx: +desk.dataset.x / rect.width, fy: +desk.dataset.y / rect.height };
+        savePositions(positions);
+      } else if (ev.type === "pointerup" && key !== "orchestrator") {
+        openDesk(key);
+      }
+    };
+    desk.addEventListener("pointermove", move);
+    desk.addEventListener("pointerup", up);
+    desk.addEventListener("pointercancel", up);
+  });
+}
+
+function along(fn) {
+  const out = {};
+  roles.forEach((key, i) => { const [fx, fy] = fn(i, roles.length); out[key] = { fx, fy }; });
+  return out;
+}
+
+function rows(sizes, y0, y1, x0 = .1, x1 = .9) {
+  const out = {};
+  let index = 0;
+  sizes.forEach((size, r) => {
+    const fy = sizes.length === 1 ? (y0 + y1) / 2 : y0 + (r * (y1 - y0)) / (sizes.length - 1);
+    for (let c = 0; c < size && index < roles.length; c++, index++) {
+      const fx = size === 1 ? .5 : x0 + (c * (x1 - x0)) / (size - 1);
+      out[roles[index]] = { fx, fy };
+    }
+  });
+  return out;
+}
+
+function chunk(n, per) {
+  const out = [];
+  for (let left = n; left > 0; left -= per) out.push(Math.min(per, left));
+  return out;
+}
+
+const FORMATIONS = {
+  circle: () => ({ orchestrator: { fx: .5, fy: .5 }, ...along((i, n) => {
+    const angle = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    return [.5 + .38 * Math.cos(angle), .5 + .36 * Math.sin(angle)];
+  }) }),
+  pipeline: () => ({ orchestrator: { fx: .5, fy: .14 }, ...along((i, n) => [n === 1 ? .5 : .07 + i * (.86 / (n - 1)), i % 2 ? .66 : .44]) }),
+  meeting: () => ({ orchestrator: { fx: .08, fy: .5 }, ...rows([Math.ceil(roles.length / 2), Math.floor(roles.length / 2)].filter(Boolean), .22, .78, .25, .9) }),
+  grid: () => {
+    const cols = Math.ceil(Math.sqrt(roles.length));
+    return { orchestrator: { fx: .5, fy: .12 }, ...rows(chunk(roles.length, cols), .34, .86, .15, .85) };
+  },
+  pyramid: () => {
+    const sizes = [];
+    for (let size = 1, left = roles.length; left > 0; size++) { sizes.push(Math.min(size + 1, left)); left -= size + 1; }
+    return { orchestrator: { fx: .5, fy: .1 }, ...rows(sizes, .32, .86, .12, .88) };
+  },
+  vee: () => ({ orchestrator: { fx: .88, fy: .5 }, ...along((i) => {
+    const step = Math.floor(i / 2), side = i % 2 ? 1 : -1;
+    const steps = Math.ceil(roles.length / 2);
+    return [.72 - step * (.62 / Math.max(1, steps - 1)), .5 + side * (.1 + step * (.3 / Math.max(1, steps - 1)))];
+  }) }),
+  kanban: () => {
+    const cols = Math.min(4, Math.max(1, Math.ceil(roles.length / 2)));
+    const per = Math.ceil(roles.length / cols);
+    const out = { orchestrator: { fx: .5, fy: .12 } };
+    roles.forEach((key, i) => {
+      const c = Math.floor(i / per), r = i % per;
+      out[key] = { fx: cols === 1 ? .5 : .13 + c * (.74 / (cols - 1)), fy: per === 1 ? .55 : .36 + r * (.48 / (per - 1)) };
+    });
+    return out;
+  },
+  arena: () => ({ orchestrator: { fx: .5, fy: .84 }, ...along((i, n) => {
+    const angle = Math.PI - (n === 1 ? .5 : i / (n - 1)) * Math.PI;
+    return [.5 + .42 * Math.cos(angle), .78 - .62 * Math.sin(angle)];
+  }) }),
+  spiral: () => ({ orchestrator: { fx: .5, fy: .5 }, ...along((i) => {
+    const angle = i * .95, radius = .2 + i * .022;
+    return [.5 + radius * Math.cos(angle), .5 + radius * Math.sin(angle)];
+  }) }),
+  heart: () => ({ orchestrator: { fx: .5, fy: .42 }, ...along((i, n) => {
+    const a = (i / n) * Math.PI * 2 + Math.PI / n;
+    const x = 16 * Math.pow(Math.sin(a), 3);
+    const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+    return [.5 + x * .024, .46 - y * .024];
+  }) }),
+};
+
+function animateTo(target) {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const all = [["orchestrator", boss], ...roles.map((role) => [role, desks[role]])];
+  const moves = all.filter(([key]) => target[key]).map(([key, desk]) => ({
+    desk, x0: +desk.dataset.x, y0: +desk.dataset.y, x1: target[key].fx * w, y1: target[key].fy * h,
+  }));
+  const duration = 700, start = performance.now();
+  function step(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const e = 1 - Math.pow(1 - p, 3);
+    moves.forEach((m) => place(m.desk, m.x0 + (m.x1 - m.x0) * e, m.y0 + (m.y1 - m.y0) * e));
+    updateWires();
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+  positions = { ...target };
+  savePositions(positions);
+}
+
+function setupControls() {
+  const formationSelect = document.getElementById("formation");
+  formationSelect.title = t("formationTitle");
+  formationSelect.append(new Option(t("formations"), ""));
+  Object.keys(FORMATIONS).forEach((name) => formationSelect.append(new Option(FORMATION_NAMES[name][CONFIG.language] || FORMATION_NAMES[name].en, name)));
+  formationSelect.onchange = () => {
+    const name = formationSelect.value;
+    formationSelect.value = "";
+    if (name && roles.length) animateTo(FORMATIONS[name]());
+  };
+  const themeSelect = document.getElementById("avatar-theme");
+  themeSelect.title = t("themeTitle");
+  Object.entries(THEMES).forEach(([value, names]) => themeSelect.append(new Option(`${t("avatars")}: ${names[CONFIG.language] || names.en}`, value)));
+  themeSelect.value = avatarTheme;
+  themeSelect.onchange = () => {
+    avatarTheme = THEMES[themeSelect.value] ? themeSelect.value : "rpg";
+    try { localStorage.setItem(THEME_KEY, avatarTheme); } catch {}
+    applyAvatarTheme();
+  };
+}
+
+function fly(role, back) {
+  const desk = desks[role];
+  if (!desk) return;
+  const from = back ? desk : boss, to = back ? boss : desk;
+  const packet = el("div", "packet" + (back ? " back" : ""));
+  stage.append(packet);
+  const x0 = +from.dataset.x, y0 = +from.dataset.y, x1 = +to.dataset.x, y1 = +to.dataset.y;
+  const duration = 1100, start = performance.now();
+  function step(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const arc = Math.sin(Math.PI * p) * -40;
+    packet.style.left = x0 + (x1 - x0) * e + "px";
+    packet.style.top = y0 + (y1 - y0) * e + arc + "px";
+    if (p < 1) requestAnimationFrame(step);
+    else { packet.remove(); to.animate([{ transform: "translate(-50%,-50%) scale(1.12)" }, { transform: "translate(-50%,-50%) scale(1)" }], { duration: 350 }); }
+  }
+  requestAnimationFrame(step);
+}
+
+function clock(ms) {
+  return new Date(ms).toLocaleTimeString(CONFIG.language, { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatTokens(n) {
+  if (!n) return "0";
+  if (n < 1000) return String(n);
+  if (n < 1e6) return Math.round(n / 1000) + "k";
+  return (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + "M";
+}
+
+function sumTokens(list) {
+  return list.reduce((acc, s) => acc + (s.tokens ? s.tokens.total : 0), 0);
+}
+
+function describeTokens(s) {
+  const tk = s.tokens;
+  if (!tk) return `${s.name}: ${t("noTranscript")}`;
+  const n = (v) => v.toLocaleString(CONFIG.language);
+  return [
+    `${s.name}: ${n(tk.total)} ${t("tokens")}`,
+    `${t("input")} ${n(tk.input)} · ${t("cacheWrite")} ${n(tk.cacheWrite)} · ${t("cacheRead")} ${n(tk.cacheRead)} · ${t("output")} ${n(tk.output)}`,
+    `${t("context")} ${n(tk.context)}${tk.model ? " · " + tk.model : ""}${tk.subagents ? " · " + t("subagents", tk.subagents) : ""}`,
+  ].join("\n");
+}
+
+function describe(ev) {
+  if (ev.type === "dispatch") return [t("dispatched"), ev.session];
+  if (ev.type === "handoff") return [t("handoff"), `${ev.file} (${ev.status})`];
+  if (ev.type === "archive") return [t("archived"), ev.slug];
+  if (ev.type === "open") return [t("opened"), ev.session];
+  return [t(normalize(ev.to)), ev.session];
+}
+
+let feedSignature = null;
+let renderedFeedKeys = null;
+
+function renderFeed(events) {
+  const signature = JSON.stringify(events);
+  if (signature === feedSignature) return;
+  feedSignature = signature;
+  const previousKeys = renderedFeedKeys;
+  renderedFeedKeys = new Set(events.map((ev) => JSON.stringify(ev)));
+  const feed = document.getElementById("feed");
+  feed.innerHTML = "";
+  if (!events.length) { feed.append(el("li", "empty", t("noEvents"))); return; }
+  events.slice().reverse().forEach((ev) => {
+    const li = el("li", previousKeys && !previousKeys.has(JSON.stringify(ev)) ? "new" : "");
+    const [k, v] = describe(ev);
+    const body = el("div");
+    body.append(el("span", "k", k + " "), el("span", "", v));
+    li.append(el("time", "", clock(ev.at)), body);
+    feed.append(li);
+  });
+}
+
+let tasksSignature = null;
+let lastTasks = [];
+let lastSessions = [];
+let lastOrchestrators = [];
+let armedSlug = null;
+let armedTimer = null;
+const archiveErrors = {};
+
+function hasActiveSession(slug, sessions) {
+  return sessions.some((s) => s.name.endsWith("-" + slug) && (s.status === "working" || s.status === "blocked" || s.busy));
+}
+
+function disarm() {
+  armedSlug = null;
+  clearTimeout(armedTimer);
+  armedTimer = null;
+}
+
+async function archiveTask(slug) {
+  disarm();
+  try {
+    const res = await fetch("/api/archive?slug=" + encodeURIComponent(slug), { method: "POST", headers: { "X-Office": "1" } });
+    if (res.ok) delete archiveErrors[slug];
+    else archiveErrors[slug] = (await res.text()) || `${t("error")} ${res.status}`;
+  } catch (err) {
+    archiveErrors[slug] = t("offline");
+  }
+  renderTasks(lastTasks, lastSessions);
+  tick();
+}
+
+function onArchiveClick(slug) {
+  delete archiveErrors[slug];
+  if (armedSlug === slug) { archiveTask(slug); return; }
+  disarm();
+  armedSlug = slug;
+  armedTimer = setTimeout(() => { disarm(); renderTasks(lastTasks, lastSessions); }, 3000);
+  renderTasks(lastTasks, lastSessions);
+}
+
+function renderTasks(tasks, sessions) {
+  lastTasks = tasks;
+  lastSessions = sessions;
+  const active = tasks.map((task) => hasActiveSession(task.slug, sessions));
+  const signature = JSON.stringify([tasks, active, armedSlug, archiveErrors]);
+  if (signature === tasksSignature) return;
+  tasksSignature = signature;
+  const box = document.getElementById("tasks");
+  box.innerHTML = "";
+  if (!tasks.length) { box.append(el("div", "empty", `${t("noTasks")} ${CONFIG.officeDir || ".office"}`)); return; }
+  tasks.map((task, i) => ({ task, busy: active[i] })).reverse().forEach(({ task, busy }) => {
+    const div = el("div", "task");
+    const head = el("div", "head");
+    const armed = armedSlug === task.slug && !busy;
+    const archive = el("button", "archive" + (armed ? " armed" : ""), armed ? t("confirm") : t("archive"));
+    archive.disabled = busy;
+    archive.title = busy ? t("activeTask") : t("moveToArchive");
+    archive.onclick = () => onArchiveClick(task.slug);
+    head.append(el("div", "slug", task.slug), archive);
+    div.append(head);
+    if (archiveErrors[task.slug]) div.append(el("div", "archive-error", archiveErrors[task.slug]));
+    if (!task.handoffs.length) div.append(el("div", "empty", t("waitingHandoffs")));
+    task.handoffs.forEach((h) => {
+      const btn = el("button", "handoff");
+      btn.append(el("span", "tag " + h.status, h.status), el("span", "", h.file.split("/").pop()));
+      btn.onclick = () => openHandoff(h.file);
+      div.append(btn);
+    });
+    box.append(div);
+  });
+}
+
+async function showInViewer(title, url) {
+  document.getElementById("viewer-title").textContent = title;
+  document.getElementById("viewer-body").textContent = t("loading");
+  document.getElementById("viewer").showModal();
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    document.getElementById("viewer-body").textContent = res.ok ? await res.text() : t("cannotOpen");
+  } catch (err) {
+    document.getElementById("viewer-body").textContent = t("offline");
+  }
+}
+
+function openHandoff(file) {
+  showInViewer(file, "/api/handoff?file=" + encodeURIComponent(file));
+}
+
+function openSkill(name) {
+  showInViewer(name, "/api/skill?name=" + encodeURIComponent(name));
+}
+
+document.getElementById("viewer-close").onclick = () => document.getElementById("viewer").close();
+
+function renderRoleInfo(info) {
+  const body = document.getElementById("role-info-body");
+  body.innerHTML = "";
+  if (!info.agentFile) { body.append(el("div", "empty", t("noDefinition"))); return; }
+  if (info.description) body.append(el("p", "desc", info.description));
+  const facts = el("div", "facts");
+  facts.append(el("span", "tag", `${t("model")}: ${info.model || t("inherited")}`));
+  facts.append(el("code", "", info.agentFile));
+  body.append(facts, el("h3", "", `${t("referencedSkills")} (${info.skills.length})`));
+  if (!info.skills.length) { body.append(el("div", "empty", t("noSkills"))); return; }
+  const list = el("div", "skill-list");
+  info.skills.forEach((skill) => {
+    const btn = el("button", "skill");
+    btn.type = "button";
+    btn.title = t("open") + " " + skill.name;
+    btn.append(el("strong", "", skill.name), el("span", "", skill.description || t("noDescription")));
+    btn.onclick = () => openSkill(skill.name);
+    list.append(btn);
+  });
+  body.append(list);
+}
+
+async function openRoleInfo(role, label) {
+  const dialog = document.getElementById("role-info");
+  const body = document.getElementById("role-info-body");
+  document.getElementById("role-info-title").textContent = label;
+  body.replaceChildren(el("div", "empty", t("loading")));
+  dialog.showModal();
+  try {
+    const res = await fetch("/api/roles", { cache: "no-store" });
+    const info = res.ok ? (await res.json())[role] : null;
+    if (info) renderRoleInfo(info);
+    else body.replaceChildren(el("div", "empty", res.ok ? t("noDefinition") : `${t("error")} ${res.status} (${t("restart")})`));
+  } catch (err) {
+    body.replaceChildren(el("div", "empty", t("offline")));
+  }
+}
+document.getElementById("role-info-close").onclick = () => document.getElementById("role-info").close();
+
+function renderDesks(sessions) {
+  lastSessions = sessions;
+  const byRole = {};
+  sessions.forEach((s) => (byRole[s.role] = byRole[s.role] || []).push(s));
+  let anyActive = false;
+  roles.forEach((role) => {
+    const desk = desks[role];
+    const list = (byRole[role] || []).sort((a, b) => b.startedAt - a.startedAt);
+    const states = list.map((s) => normalize(s.status, s.busy));
+    const deskState = states.includes("blocked") ? "blocked" : states.includes("working") ? "working" : states.includes("done") ? "done" : "idle";
+    const target = pickTarget(list);
+    targets[role] = target;
+    desk.className = "desk " + deskState + (target ? " openable" : "");
+    desk.title = target ? t("open") + " " + target.name : "";
+    const active = states.filter((s) => s === "working" || s === "blocked").length;
+    const sub = desk.querySelector(".sub");
+    const failure = deskErrors[role];
+    if (failure && failure.until > Date.now()) {
+      sub.className = "sub error";
+      sub.textContent = failure.text;
+    } else if (deskState === "blocked") {
+      sub.className = "sub invite";
+      sub.textContent = t("clickToAnswer");
+    } else {
+      sub.className = "sub";
+      sub.textContent = list.length ? t("activeCount", active, list.length) : t("free");
+    }
+    const chips = desk.querySelector(".chips");
+    const existing = new Map([...chips.children].map((c) => [c.dataset.id, c]));
+    const keep = new Set();
+    list.slice(0, 3).forEach((s, i) => {
+      const st = normalize(s.status, s.busy);
+      keep.add(s.id);
+      let chip = existing.get(s.id);
+      if (!chip) { chip = el("div", "chip"); chip.dataset.id = s.id; chip.append(el("b"), el("span"), el("em", "tok")); }
+      chip.className = "chip " + st;
+      chip.title = `${s.name} · ${t(st)} · claude attach ${s.id}\n${describeTokens(s)}`;
+      chip.querySelector("span").textContent = s.name.slice(role.length + 1);
+      chip.querySelector(".tok").textContent = s.tokens ? formatTokens(s.tokens.total) : "";
+      if (chips.children[i] !== chip) chips.insertBefore(chip, chips.children[i] || null);
+    });
+    existing.forEach((chip, id) => { if (!keep.has(id)) chip.remove(); });
+    const tokensLine = desk.querySelector(".tokens");
+    tokensLine.textContent = list.length && CONFIG.tokens ? `${formatTokens(sumTokens(list))} ${t("tokens")}` : "";
+    tokensLine.title = list.map(describeTokens).join("\n\n");
+    const wire = wires.querySelector(`[data-role="${role}"]`);
+    if (wire) wire.setAttribute("class", "wire" + (deskState === "working" ? " live" : deskState === "blocked" ? " wait" : ""));
+    if (active) anyActive = true;
+  });
+  boss.className = "desk boss" + (anyActive ? " working" : "");
+  boss.querySelector(".sub").textContent = anyActive ? t("supervising") : t("noActive");
+  const bossTokens = boss.querySelector(".tokens");
+  bossTokens.textContent = lastOrchestrators.length && CONFIG.tokens ? `${formatTokens(sumTokens(lastOrchestrators))} ${t("tokens")}` : "";
+  bossTokens.title = lastOrchestrators.map(describeTokens).join("\n\n");
+}
+
+function animateNew(events) {
+  events.forEach((ev) => {
+    const key = JSON.stringify(ev);
+    if (seenEvents.has(key)) return;
+    seenEvents.add(key);
+    if (ev.at < pageOpenedAt) return;
+    if (ev.type === "dispatch") fly(ev.role, false);
+    if (ev.type === "handoff") fly(ev.role, true);
+  });
+}
+
+async function tick() {
+  const meta = document.getElementById("meta");
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    const data = await res.json();
+    lastOrchestrators = data.orchestrators || [];
+    renderDesks(data.sessions);
+    renderFeed(data.events);
+    renderTasks(data.tasks, data.sessions);
+    animateNew(data.events);
+    meta.className = "meta";
+    meta.replaceChildren(el("span", "dot"), `${t("updated")} ${clock(data.updatedAt)}`);
+  } catch (err) {
+    meta.className = "meta stale";
+    meta.replaceChildren(el("span", "dot"), t("offline"));
+  }
+}
+
+async function boot() {
+  try {
+    CONFIG = await (await fetch("/api/config", { cache: "no-store" })).json();
+  } catch (err) {
+    document.getElementById("meta").replaceChildren(el("span", "dot"), STRINGS.en.offline);
+    setTimeout(boot, 3000);
+    return;
+  }
+  T = STRINGS[CONFIG.language] || STRINGS.en;
+  document.documentElement.lang = CONFIG.language;
+  document.title = t("title");
+  document.getElementById("title").textContent = t("title");
+  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
+  document.getElementById("meta").replaceChildren(el("span", "dot"), t("connecting"));
+  try { const saved = localStorage.getItem(THEME_KEY); avatarTheme = THEMES[saved] ? saved : (THEMES[CONFIG.theme] ? CONFIG.theme : "rpg"); } catch { avatarTheme = CONFIG.theme || "rpg"; }
+  const initials = (label) => label.split(/[\s·]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const orchestrator = CONFIG.orchestrator || {};
+  deskMeta.orchestrator = { label: orchestrator.label || "Orchestrator", initials: orchestrator.initials || "OR", avatar: orchestrator.avatar || "leader" };
+  roles = CONFIG.roles.map((role) => role.key);
+  CONFIG.roles.forEach((role) => { deskMeta[role.key] = { label: role.label || role.key, initials: role.initials || initials(role.label || role.key), avatar: role.avatar || null }; });
+  const known = new Set(["orchestrator", ...roles]);
+  Object.keys(positions).forEach((key) => { if (!known.has(key)) delete positions[key]; });
+  setupControls();
+  boss = buildDesk("orchestrator", true);
+  roles.forEach((role) => (desks[role] = buildDesk(role, false)));
+  layout();
+  window.addEventListener("resize", () => layout());
+  tick();
+  setInterval(tick, 2000);
+}
+
+boot();
+</script>
+</body>
+</html>
