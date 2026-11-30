@@ -12,6 +12,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import codex_source  # noqa: E402
+import window_focus  # noqa: E402
+
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 UI_DIR = PACKAGE_ROOT / "ui"
 UI_FILE = UI_DIR / "index.html"
@@ -54,6 +58,8 @@ class Config:
         self.language = raw.get("language", "en")
         self.theme = raw.get("theme", "rpg")
         self.tokens = raw.get("tokens", True)
+        self.codex = raw.get("codex") or {}
+        self.focus = raw.get("focus") or {}
         self.claude = shutil.which(raw.get("claudeBin") or "claude") or raw.get("claudeBin") or "claude"
         self.terminal = raw.get("terminal") or []
         self.roles = raw.get("roles", [])
@@ -77,7 +83,10 @@ class Config:
 
 CONFIG = None
 state_lock = threading.Lock()
-current = {"sessions": [], "orchestrators": [], "tasks": [], "events": [], "updatedAt": 0}
+current = {"sessions": [], "orchestrators": [], "tasks": [], "events": [], "updatedAt": 0,
+           "activity": {"totalMs": 0, "working": 0, "state": "inactive", "idleMs": 0}}
+IDLE_RESET_SECONDS = 120
+activity_clock = {"last": None, "working": 0, "idleSince": None}
 known_sessions = {}
 known_handoffs = {}
 
@@ -241,6 +250,11 @@ def session_tokens(path):
     }
 
 
+def role_effort(role):
+    definition = agent_definition(role)
+    return front_matter_field(read_text(definition), "effort") or None if definition else None
+
+
 def read_sessions():
     try:
         out = subprocess.run(
@@ -268,11 +282,16 @@ def read_sessions():
             "busy": item.get("status") == "busy",
             "startedAt": item.get("startedAt"),
             "tokens": tokens,
+            "effort": role_effort(role) if role else None,
         }
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
         elif path and usage_of(path).is_orchestrator():
             orchestrators.append({**entry, "role": "orchestrator"})
+    if CONFIG.codex.get("enabled"):
+        extra = codex_source.read_codex(CONFIG.codex)
+        sessions += [s for s in extra["sessions"] if s["role"] in CONFIG.role_keys]
+        orchestrators += extra["orchestrators"]
     return {"sessions": sessions, "orchestrators": orchestrators}
 
 
@@ -440,6 +459,35 @@ def diff_and_record(sessions, tasks, first_run):
             known_handoffs[handoff["file"]] = handoff["mtime"]
 
 
+def seed_activity(sessions, now):
+    """On startup, count from when the running agents' current turns began (not from server start)."""
+    starts = [s["turnStartedAt"] for s in sessions
+              if (s["status"] == "working" or s["busy"]) and s.get("turnStartedAt")]
+    return now - min(starts) if starts else 0
+
+
+def update_activity(sessions, now):
+    """Wall-clock time with at least one agent working; frozen while nobody works, reset after IDLE_RESET_SECONDS idle."""
+    clock = activity_clock
+    working = sum(1 for s in sessions if s["status"] == "working" or s["busy"])
+    total = current["activity"]["totalMs"]
+    if clock["last"] is None and working:
+        total = seed_activity(sessions, now)
+    elif clock["last"] is not None:
+        total += (now - clock["last"]) if clock["working"] else 0
+    if working:
+        clock["idleSince"], state, idle_ms = None, "working", 0
+    else:
+        clock["idleSince"] = clock["idleSince"] or now
+        idle_ms = now - clock["idleSince"]
+        if idle_ms >= IDLE_RESET_SECONDS * 1000:
+            total, state = 0, "inactive"
+        else:
+            state = "idle" if total else "inactive"
+    clock["last"], clock["working"] = now, working
+    current["activity"] = {"totalMs": total, "working": working, "state": state, "idleMs": idle_ms}
+
+
 def poller():
     first_run = True
     while True:
@@ -448,6 +496,7 @@ def poller():
         with state_lock:
             if snapshot is not None:
                 diff_and_record(snapshot["sessions"], tasks, first_run)
+                update_activity(snapshot["sessions"], time.time() * 1000)
                 current["sessions"] = snapshot["sessions"]
                 current["orchestrators"] = snapshot["orchestrators"]
                 first_run = False
@@ -509,11 +558,26 @@ def terminal_command(session):
     return [part.format(**values) for part in CONFIG.terminal]
 
 
+def record_open(session):
+    with state_lock:
+        append_event({"at": time.time() * 1000, "type": "open", "session": session["name"]})
+        current["events"] = load_events()
+        current["updatedAt"] = time.time() * 1000
+
+
 def open_session(session_id):
     with state_lock:
         session = next((s for s in current["sessions"] if s["id"] == session_id), None)
     if session is None:
         return 404, "session not found"
+    provider = session.get("provider", "claude")
+    if provider in CONFIG.focus:
+        status, message = window_focus.focus_window(CONFIG.focus[provider])
+        if status == 200:
+            record_open(session)
+        return status, message
+    if provider == "codex":
+        return 501, 'Codex session: add "focus": {"codex": {"process": "<app process>"}} to the config'
     command = terminal_command(session)
     if not command:
         return 501, f"no terminal configured; run: claude attach {session_id}"
@@ -528,10 +592,7 @@ def open_session(session_id):
     except OSError as err:
         return 500, f"could not open the terminal: {err.strerror or err}"
     threading.Thread(target=process.wait, daemon=True).start()
-    with state_lock:
-        append_event({"at": time.time() * 1000, "type": "open", "session": session["name"]})
-        current["events"] = load_events()
-        current["updatedAt"] = time.time() * 1000
+    record_open(session)
     return 200, "ok"
 
 

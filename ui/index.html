@@ -48,6 +48,19 @@ header {
   padding: 16px 20px 8px;
 }
 header h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+header.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+header.top .tools { justify-self: end; }
+.work-timer { justify-self: center; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+.work-timer b { font-size: 12px; font-weight: 600; color: var(--muted); }
+.work-timer.working b { color: var(--working); }
+.card[data-search] { position: relative; }
+.search-btn { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; opacity: .75; }
+.search-btn:hover { background: var(--surface-2); opacity: 1; }
+.search-btn.active { color: var(--accent); opacity: 1; }
+.search-pop { position: absolute; top: 42px; right: 10px; z-index: 5; width: min(260px, calc(100% - 20px)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px; }
+.search-pop input { width: 100%; box-sizing: border-box; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12px; outline: none; }
+.search-pop input:focus { border-color: var(--accent); }
+.filtered-out { display: none !important; }
 header .meta { color: var(--muted); font-size: 12px; }
 header .tools { display: flex; align-items: baseline; gap: 12px; }
 #formation, #avatar-theme { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: 12px; }
@@ -72,7 +85,7 @@ main {
 @keyframes flow { to { stroke-dashoffset: -20; } }
 
 .desk {
-  position: absolute; transform: translate(-50%, -50%); width: 132px;
+  position: absolute; transform: translate(-50%, -50%); width: 172px;
   display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
   cursor: grab; user-select: none; touch-action: none; z-index: 2;
 }
@@ -119,6 +132,14 @@ main {
 .chip.blocked b { background: var(--blocked); }
 .chip.done b { background: var(--done); }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip { flex-wrap: wrap; row-gap: 2px; }
+.chip .badges { flex: 0 0 100%; min-width: 0; display: flex; gap: 4px; padding-left: 13px; }
+.badge { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 9.5px; line-height: 1.5; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--muted); }
+.badge[class*="effort-"] { flex: none; }
+.badge.effort-low { color: var(--done); }
+.badge.effort-medium { color: var(--working); }
+.badge.effort-high, .badge.effort-xhigh, .badge.effort-max { color: var(--blocked); }
+.chip.done .tok { color: var(--done); }
 .chip .tok { margin-left: auto; flex: none; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 15px; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
@@ -133,7 +154,19 @@ main {
 }
 .packet.back { background: var(--done); border-radius: 50%; width: 12px; height: 12px; }
 
+/* hide scrollbars, keep scrolling */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
 aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (min-width: 901px) {
+  aside { position: sticky; top: 16px; max-height: calc(100vh - 92px); }
+  aside .card { flex: 0 0 auto; }
+  .feed { max-height: 160px; }
+  aside .card:last-child { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+  #tasks { overflow-y: auto; min-height: 0; padding-right: 4px; }
+}
+#tasks .task { overflow: hidden; }
+#tasks .task .handoff-list { max-height: 220px; overflow-y: auto; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px; min-width: 0; }
 .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
 .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
@@ -184,8 +217,9 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
 </style>
 </head>
 <body>
-<header>
+<header class="top">
   <h1 id="title"></h1>
+  <div class="work-timer" id="work-timer"><span></span><b></b></div>
   <div class="tools">
     <select id="formation"></select>
     <select id="avatar-theme"></select>
@@ -206,11 +240,11 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
         <span style="--c: var(--idle)" data-i18n="idle"></span>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-search="feed">
       <h2 data-i18n="timeline"></h2>
       <ul class="feed" id="feed"></ul>
     </div>
-    <div class="card">
+    <div class="card" data-search="tasks">
       <h2 data-i18n="tasks"></h2>
       <div id="tasks"></div>
     </div>
@@ -228,6 +262,7 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
 const STRINGS = {
   en: {
     title: "Agent Office", legend: "Legend", timeline: "Timeline", tasks: "Tasks and handoffs", close: "close",
+    agoPre: "", agoPost: " ago", search: "Search", searchPlaceholder: "Search…", timerWorking: "agents working for", timerIdle: "idle, resets soon", timerInactive: "inactive",
     working: "working", blocked: "waiting for you", done: "done", idle: "idle",
     connecting: "connecting…", updated: "updated", offline: "server offline (run: office start)",
     formations: "formations…", avatars: "avatars", formationTitle: "Arrange the desks", themeTitle: "Avatar theme",
@@ -245,6 +280,7 @@ const STRINGS = {
   },
   "pt-BR": {
     title: "Escritório de Agentes", legend: "Legenda", timeline: "Linha do tempo", tasks: "Tarefas e handoffs", close: "fechar",
+    agoPre: "Há ", agoPost: "", search: "Buscar", searchPlaceholder: "Buscar…", timerWorking: "agentes trabalhando há", timerIdle: "ocioso, zera em breve", timerInactive: "inatividade",
     working: "trabalhando", blocked: "esperando você", done: "concluído", idle: "parado",
     connecting: "conectando…", updated: "atualizado", offline: "servidor fora do ar (rode: office start)",
     formations: "formações…", avatars: "avatares", formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
@@ -679,6 +715,53 @@ function describe(ev) {
 let feedSignature = null;
 let renderedFeedKeys = null;
 
+const filters = { feed: "", tasks: "" };
+
+function matches(node, query) { return node.textContent.toLowerCase().includes(query); }
+
+function applyFilters() {
+  const feedQuery = filters.feed.trim().toLowerCase();
+  document.querySelectorAll("#feed li").forEach((li) => li.classList.toggle("filtered-out", !!feedQuery && !matches(li, feedQuery)));
+  const taskQuery = filters.tasks.trim().toLowerCase();
+  document.querySelectorAll("#tasks .task").forEach((task) => {
+    const slugHit = !taskQuery || matches(task.querySelector(".slug"), taskQuery);
+    let visible = 0;
+    task.querySelectorAll(".handoff").forEach((h) => {
+      const hide = !slugHit && !matches(h, taskQuery);
+      h.classList.toggle("filtered-out", hide);
+      if (!hide) visible += 1;
+    });
+    task.classList.toggle("filtered-out", !!taskQuery && !slugHit && visible === 0);
+  });
+}
+
+function mountSearch(card) {
+  const key = card.dataset.search;
+  const btn = el("button", "search-btn");
+  btn.type = "button";
+  btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  btn.title = t("search");
+  let pop = null;
+  const close = () => { if (pop) { pop.remove(); pop = null; } };
+  const open = () => {
+    pop = el("div", "search-pop");
+    const input = el("input");
+    input.type = "search";
+    input.placeholder = t("searchPlaceholder");
+    input.value = filters[key];
+    input.oninput = () => { filters[key] = input.value; btn.classList.toggle("active", !!input.value.trim()); applyFilters(); };
+    input.onkeydown = (ev) => { if (ev.key === "Escape" || ev.key === "Enter") close(); };
+    pop.append(input);
+    card.append(pop);
+    input.focus();
+  };
+  btn.onclick = (ev) => { ev.stopPropagation(); pop ? close() : open(); };
+  document.addEventListener("click", (ev) => { if (pop && !pop.contains(ev.target)) close(); });
+  card.append(btn);
+}
+
+document.querySelectorAll(".card[data-search]").forEach(mountSearch);
+
 function renderFeed(events) {
   const signature = JSON.stringify(events);
   if (signature === feedSignature) return;
@@ -696,6 +779,7 @@ function renderFeed(events) {
     li.append(el("time", "", clock(ev.at)), body);
     feed.append(li);
   });
+  applyFilters();
 }
 
 let tasksSignature = null;
@@ -760,14 +844,17 @@ function renderTasks(tasks, sessions) {
     div.append(head);
     if (archiveErrors[task.slug]) div.append(el("div", "archive-error", archiveErrors[task.slug]));
     if (!task.handoffs.length) div.append(el("div", "empty", t("waitingHandoffs")));
+    const list = el("div", "handoff-list");
     task.handoffs.forEach((h) => {
       const btn = el("button", "handoff");
       btn.append(el("span", "tag " + h.status, h.status), el("span", "", h.file.split("/").pop()));
       btn.onclick = () => openHandoff(h.file);
-      div.append(btn);
+      list.append(btn);
     });
+    div.append(list);
     box.append(div);
   });
+  applyFilters();
 }
 
 async function showInViewer(title, url) {
@@ -865,11 +952,12 @@ function renderDesks(sessions) {
       const st = normalize(s.status, s.busy);
       keep.add(s.id);
       let chip = existing.get(s.id);
-      if (!chip) { chip = el("div", "chip"); chip.dataset.id = s.id; chip.append(el("b"), el("span"), el("em", "tok")); }
+      if (!chip) { chip = el("div", "chip"); chip.dataset.id = s.id; chip.append(el("b"), el("span"), el("em", "tok"), el("div", "badges")); }
       chip.className = "chip " + st;
       chip.title = `${s.name} · ${t(st)} · claude attach ${s.id}\n${describeTokens(s)}`;
       chip.querySelector("span").textContent = s.name.slice(role.length + 1);
-      chip.querySelector(".tok").textContent = s.tokens ? formatTokens(s.tokens.total) : "";
+      chip.querySelector(".tok").textContent = [s.tokens ? formatTokens(s.tokens.total) : "", elapsedOf(s)].filter(Boolean).join(" · ");
+      renderBadges(chip.querySelector(".badges"), s);
       if (chips.children[i] !== chip) chips.insertBefore(chip, chips.children[i] || null);
     });
     existing.forEach((chip, id) => { if (!keep.has(id)) chip.remove(); });
@@ -885,6 +973,55 @@ function renderDesks(sessions) {
   const bossTokens = boss.querySelector(".tokens");
   bossTokens.textContent = lastOrchestrators.length && CONFIG.tokens ? `${formatTokens(sumTokens(lastOrchestrators))} ${t("tokens")}` : "";
   bossTokens.title = lastOrchestrators.map(describeTokens).join("\n\n");
+}
+
+let activity = { totalMs: 0, working: 0, state: "inactive" };
+let activityAt = Date.now();
+
+function formatClock(ms) {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+
+function renderTimer() {
+  const box = document.getElementById("work-timer");
+  const live = activity.state === "working" ? (Date.now() - activityAt) : 0;
+  box.className = "work-timer " + activity.state;
+  box.querySelector("b").textContent = activity.state === "inactive" ? "" : formatClock(activity.totalMs + live);
+  box.querySelector("span").textContent = t(activity.state === "working" ? "timerWorking" : activity.state === "idle" ? "timerIdle" : "timerInactive");
+}
+setInterval(renderTimer, 1000);
+
+function formatSpan(secs) {
+  const mins = Math.floor(secs / 60);
+  if (secs < 60) return `${Math.max(0, secs)}s`;
+  return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}`;
+}
+
+function elapsedOf(s) {
+  const state = normalize(s.status, s.busy);
+  const began = s.turnStartedAt || s.startedAt;
+  if (state === "working" && began) return t("agoPre") + formatSpan(Math.floor((Date.now() - began) / 1000)) + t("agoPost");
+  if (state === "done" && s.lastActiveAt) return t("agoPre") + formatSpan(Math.floor((Date.now() - s.lastActiveAt) / 1000)) + t("agoPost");
+  return "";
+}
+
+function prettyModel(id) {
+  if (!id) return "";
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/i.exec(id);
+  if (claude) return `${cap(claude[1])} ${claude[2]}${claude[3] ? "." + claude[3] : ""}`;
+  return id.replace(/^gpt/i, "GPT").split("-").map((p) => (/^gpt$/i.test(p) ? "GPT" : cap(p))).join(" ").replace("GPT ", "GPT ");
+}
+
+function cap(word) { return word.charAt(0).toUpperCase() + word.slice(1); }
+
+function renderBadges(box, s) {
+  box.replaceChildren();
+  const model = prettyModel(s.tokens && s.tokens.model);
+  if (model) box.append(el("em", "badge", model));
+  if (s.effort) box.append(el("em", "badge effort-" + s.effort, s.effort));
 }
 
 function animateNew(events) {
@@ -904,6 +1041,9 @@ async function tick() {
     const res = await fetch("/api/state", { cache: "no-store" });
     const data = await res.json();
     lastOrchestrators = data.orchestrators || [];
+    activity = data.activity || activity;
+    activityAt = data.updatedAt || Date.now();
+    renderTimer();
     renderDesks(data.sessions);
     renderFeed(data.events);
     renderTasks(data.tasks, data.sessions);
