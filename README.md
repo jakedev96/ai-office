@@ -77,6 +77,29 @@ dispatches sessions, stops at your gates (diff review, before commit/PR) and run
 Config: `~/.config/agent-office/config.json` (Linux) or `%APPDATA%\agent-office\config.json`
 (Windows). Handoffs and the timeline live in `<workspace>/.office/`.
 
+## Mirroring external task state
+
+Tools that keep their own JSON state (one file per task list) can appear on the dashboard without
+dispatching `claude --bg` sessions: `python3 bin/state_bridge.py --config <config> [--watch 5]`
+turns each finished task into a handoff `<officeDir>/<slug>/<role>-<task>.md`. Mapping is configured
+under `stateBridge` in the config (`glob`, `slugField`, `tasksField`, `taskRole`, `statusMap`,
+`verificationRole`, `sinceDays`). Bridge-written files carry a marker and are the only ones it removes.
+
+## Codex sessions
+
+Set `"codex": {"enabled": true, "roleMap": [{"match": "review|verif", "role": "my-reviewer"}, {"match": ".", "role": "implement"}]}`
+in the config to also read Codex rollouts (`~/.codex/sessions`). Codex subagents (`thread_source: subagent`,
+`agent_path: /root/<name>`) sit at the desk whose rule matches `<name>`; recent top-level Codex threads show
+on the orchestrator desk. Only metadata and token counters are read, never message content. Codex sessions
+are not attachable from the desk (no `claude attach`).
+
+## Focus a desktop app instead of a terminal
+
+Clicking a desk can bring a Windows desktop app to the front (works from WSL through `powershell.exe`):
+`"focus": {"codex": {"process": "ChatGPT"}, "claude": {"process": "claude"}}`. Optional `"title"` narrows the
+window by a title fragment. A provider without a `focus` entry keeps the old behavior (`claude attach` in a terminal;
+Codex returns 501).
+
 ## How it works
 
 - `server/office_server.py` polls `claude agents --json --all`, maps each background session to a
