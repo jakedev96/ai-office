@@ -488,6 +488,12 @@ def update_activity(sessions, now):
     current["activity"] = {"totalMs": total, "working": working, "state": state, "idleMs": idle_ms}
 
 
+def tracked_agents(snapshot):
+    """Sessions plus Codex root threads: a plain Codex chat (no subagents) still feeds timeline and timer."""
+    roots = [o for o in snapshot["orchestrators"] if o.get("provider") == "codex"]
+    return snapshot["sessions"] + roots
+
+
 def poller():
     first_run = True
     while True:
@@ -495,8 +501,9 @@ def poller():
         tasks = read_tasks()
         with state_lock:
             if snapshot is not None:
-                diff_and_record(snapshot["sessions"], tasks, first_run)
-                update_activity(snapshot["sessions"], time.time() * 1000)
+                agents = tracked_agents(snapshot)
+                diff_and_record(agents, tasks, first_run)
+                update_activity(agents, time.time() * 1000)
                 current["sessions"] = snapshot["sessions"]
                 current["orchestrators"] = snapshot["orchestrators"]
                 first_run = False
