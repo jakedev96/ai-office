@@ -167,6 +167,7 @@ class TranscriptUsage:
                 usage.get("cache_creation_input_tokens") or 0,
                 usage.get("cache_read_input_tokens") or 0,
                 usage.get("output_tokens") or 0,
+                (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0,
             )
             self.by_message[message.get("id") or entry.get("uuid")] = counts
             self.last_context = counts[0] + counts[1] + counts[2]
@@ -182,7 +183,7 @@ class TranscriptUsage:
         return self.agent_setting == "orchestrator" or self.loaded_orchestrator
 
     def totals(self):
-        sums = [0, 0, 0, 0]
+        sums = [0, 0, 0, 0, 0]
         for counts in self.by_message.values():
             for i, value in enumerate(counts):
                 sums[i] += value
@@ -234,6 +235,17 @@ def usage_of(path):
     return tracker
 
 
+CACHE_WRITE_5M_WEIGHT = 1.25
+CACHE_WRITE_1H_WEIGHT = 2.0
+CACHE_READ_WEIGHT = 0.1
+OUTPUT_WEIGHT = 5.0
+
+
+def weighted_tokens(fresh, cache_write_5m, cache_write_1h, cache_read, output):
+    return round(fresh + cache_write_5m * CACHE_WRITE_5M_WEIGHT + cache_write_1h * CACHE_WRITE_1H_WEIGHT
+                 + cache_read * CACHE_READ_WEIGHT + output * OUTPUT_WEIGHT)
+
+
 def session_tokens(path):
     main = usage_of(path)
     sums = main.totals()
@@ -246,7 +258,8 @@ def session_tokens(path):
                 sums[i] += value
     return {
         "input": sums[0], "cacheWrite": sums[1], "cacheRead": sums[2], "output": sums[3],
-        "total": sum(sums), "context": main.last_context, "model": main.model, "subagents": subagents,
+        "total": sum(sums[:4]), "weighted": weighted_tokens(sums[0], sums[1] - sums[4], sums[4], sums[2], sums[3]),
+        "context": main.last_context, "model": main.model, "subagents": subagents,
     }
 
 
@@ -503,16 +516,54 @@ def poller():
             current["tasks"] = tasks
             current["events"] = load_events()
             current["updatedAt"] = time.time() * 1000
-        active = any(s["status"] in ("working", "blocked") or s["busy"] for s in current["sessions"])
+        active = any(is_active(s) for s in current["sessions"])
         time.sleep(ACTIVE_POLL_SECONDS if active else IDLE_POLL_SECONDS)
+
+
+def is_active(session):
+    return session["status"] in ("working", "blocked") or session["busy"]
 
 
 def has_active_session(slug):
     suffix = "-" + slug
-    return any(
-        s["name"].endswith(suffix) and (s["status"] in ("working", "blocked") or s["busy"])
-        for s in current["sessions"]
-    )
+    return any(s["name"].endswith(suffix) and is_active(s) for s in current["sessions"])
+
+
+def run_claude(*args):
+    try:
+        result = subprocess.run(
+            [CONFIG.claude, *args], cwd=str(CONFIG.workspace), capture_output=True, text=True,
+            encoding="utf-8", stdin=subprocess.DEVNULL, timeout=30,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return result.returncode == 0
+
+
+def clean_sessions():
+    with state_lock:
+        claude_sessions = [s for s in current["sessions"] if s.get("provider", "claude") == "claude"]
+        idle = [s for s in claude_sessions if not is_active(s)]
+        kept = len(claude_sessions) - len(idle)
+    removed = []
+    failed = []
+    for session in idle:
+        if session["status"] != "done":
+            run_claude("stop", session["id"])
+        (removed if run_claude("rm", session["id"]) else failed).append(session)
+    snapshot = read_sessions()
+    with state_lock:
+        for session in removed:
+            known_sessions.pop(session["id"], None)
+        if removed:
+            append_event({"at": time.time() * 1000, "type": "clean", "count": len(removed)})
+        if snapshot is not None:
+            current["sessions"] = snapshot["sessions"]
+            current["orchestrators"] = snapshot["orchestrators"]
+        current["events"] = load_events()
+        current["updatedAt"] = time.time() * 1000
+    payload = {"removed": len(removed), "kept": kept, "failed": [s["name"] for s in failed]}
+    return (500 if failed else 200), json.dumps(payload)
 
 
 def valid_slug(slug):
@@ -657,7 +708,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
-        if url.path not in ("/api/archive", "/api/open"):
+        if url.path not in ("/api/archive", "/api/open", "/api/clean-sessions"):
             self.not_found()
             return
         origin = self.headers.get("Origin")
@@ -668,6 +719,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_body(400, "missing X-Office header", "text/plain; charset=utf-8")
             return
         query = parse_qs(url.query)
+        if url.path == "/api/clean-sessions":
+            status, body = clean_sessions()
+            self.send_body(status, body, "application/json; charset=utf-8")
+            return
         if url.path == "/api/open":
             status, message = open_session(query.get("session", [""])[0])
         else:
