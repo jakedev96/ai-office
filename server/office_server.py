@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +30,7 @@ SKILL_INLINE_REF = re.compile(r"`/?(?:[A-Za-z0-9_-]+:)?([A-Za-z0-9][A-Za-z0-9_-]
 LINKED_DOC_REF = re.compile(r"([A-Za-z0-9_./~-]+\.md)")
 ACTIVE_POLL_SECONDS = 3
 IDLE_POLL_SECONDS = 15
+TERMINAL_STARTUP_SECONDS = 1.5
 IS_WINDOWS = os.name == "nt"
 
 
@@ -632,8 +634,9 @@ def open_session(session_id):
     command = terminal_command(session)
     if not command:
         return 501, f"no terminal configured; run: claude attach {session_id}"
+    error_log = tempfile.TemporaryFile()
     kwargs = {"cwd": str(CONFIG.workspace), "stdin": subprocess.DEVNULL,
-              "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+              "stdout": subprocess.DEVNULL, "stderr": error_log}
     if IS_WINDOWS:
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)
     else:
@@ -641,8 +644,22 @@ def open_session(session_id):
     try:
         process = subprocess.Popen(command, **kwargs)
     except OSError as err:
+        error_log.close()
         return 500, f"could not open the terminal: {err.strerror or err}"
-    threading.Thread(target=process.wait, daemon=True).start()
+    try:
+        exit_code = process.wait(timeout=TERMINAL_STARTUP_SECONDS)
+    except subprocess.TimeoutExpired:
+        exit_code = None
+    if exit_code:
+        error_log.seek(0)
+        stderr_lines = [line.strip() for line in error_log.read().decode("utf-8", "replace").splitlines() if line.strip()]
+        error_log.close()
+        reason = stderr_lines[-1] if stderr_lines else f"exit code {exit_code}"
+        return 500, f"terminal exited at startup: {reason}"
+    if exit_code is None:
+        threading.Thread(target=lambda: (process.wait(), error_log.close()), daemon=True).start()
+    else:
+        error_log.close()
     record_open(session)
     return 200, "ok"
 
