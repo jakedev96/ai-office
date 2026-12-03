@@ -53,6 +53,16 @@ header.top .tools { justify-self: end; }
 .work-timer { justify-self: center; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
 .work-timer b { font-size: 12px; font-weight: 600; color: var(--muted); }
 .work-timer.working b { color: var(--working); }
+.plan-usage { grid-column: 1 / -1; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: -8px; }
+.plan-usage:empty { display: none; }
+.plan-usage .win { display: flex; align-items: center; gap: 6px; }
+.plan-usage .track { display: inline-block; width: 110px; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.plan-usage .fill { display: block; width: 0; height: 100%; border-radius: 4px; background: #2e9a5b; transition: width .8s ease-out, background-color .4s; }
+.plan-usage .win.warn .fill { background: var(--blocked); }
+.plan-usage .win.full .fill { background: var(--accent); }
+.plan-usage .win.full b { color: var(--accent); }
+.plan-usage b { font-weight: 600; color: var(--ink); }
+.plan-usage.stale { opacity: .55; }
 .card[data-search] { position: relative; }
 .search-btn { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; opacity: .75; }
 .search-btn:hover { background: var(--surface-2); opacity: 1; }
@@ -228,6 +238,7 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
     <button id="clean-sessions" disabled></button>
     <div class="meta" id="meta"><span class="dot"></span></div>
   </div>
+  <div class="plan-usage" id="plan-usage"></div>
 </header>
 <main>
   <section class="stage" id="stage">
@@ -285,6 +296,9 @@ const STRINGS = {
     cacheRead: "cache read", output: "output", context: "current context", ctx: "ctx",
     weighted: "cost-weighted tokens (input-equivalent)", raw: "raw sum",
     weights: "weights: input 1 · cache write 5m 1.25 / 1h 2 · cache read 0.1 · output 5", subagents: (n) => `includes ${n} subagent(s)`,
+    five_hour: "session (5h)", seven_day: "week", seven_day_opus: "week Opus", seven_day_sonnet: "week Sonnet",
+    resets: "resets", planUsageTitle: "Claude plan usage (same as /usage)", planUsageAt: "read at",
+    planUsageError: { credentials: "no Claude login found", expired: "login token expired, open a claude session to refresh it", network: "could not reach api.anthropic.com", format: "unexpected response format" },
   },
   "pt-BR": {
     title: "Escritório de Agentes", legend: "Legenda", timeline: "Linha do tempo", tasks: "Tarefas e handoffs", close: "fechar",
@@ -308,6 +322,9 @@ const STRINGS = {
     cacheRead: "cache lido", output: "saída", context: "contexto atual", ctx: "ctx",
     weighted: "tokens ponderados pelo custo (equivalente em entrada)", raw: "soma bruta",
     weights: "pesos: entrada 1 · cache escrito 5m 1,25 / 1h 2 · cache lido 0,1 · saída 5", subagents: (n) => `inclui ${n} subagent(s)`,
+    five_hour: "sessão (5h)", seven_day: "semana", seven_day_opus: "semana Opus", seven_day_sonnet: "semana Sonnet",
+    resets: "zera", planUsageTitle: "Uso do plano Claude (o mesmo do /usage)", planUsageAt: "lido às",
+    planUsageError: { credentials: "login do Claude não encontrado", expired: "token de login expirou, abra uma sessão do claude para renovar", network: "sem acesso a api.anthropic.com", format: "formato de resposta inesperado" },
   },
 };
 
@@ -1023,6 +1040,51 @@ function renderTimer() {
 }
 setInterval(renderTimer, 1000);
 
+function formatReset(iso) {
+  const at = new Date(iso);
+  if (isNaN(at)) return "";
+  const time = at.toLocaleTimeString(CONFIG.language, { hour: "2-digit", minute: "2-digit" });
+  if (at - Date.now() < 20 * 3600 * 1000) return time;
+  return at.toLocaleDateString(CONFIG.language, { weekday: "short" }).replace(".", "") + " " + time;
+}
+
+function renderPlanUsage(usage) {
+  const box = document.getElementById("plan-usage");
+  const errors = t("planUsageError");
+  const problem = usage && usage.error ? (errors[usage.error] || usage.error) : "";
+  if (!usage || !usage.windows.length) {
+    box.className = "plan-usage stale";
+    box.dataset.keys = "";
+    box.title = t("planUsageTitle");
+    box.replaceChildren(...(problem ? [`${t("planUsageTitle")}: ${problem}`] : []));
+    return;
+  }
+  box.className = "plan-usage" + (problem ? " stale" : "");
+  box.title = [t("planUsageTitle"), `${t("planUsageAt")} ${clock(usage.fetchedAt)}`, problem].filter(Boolean).join("\n");
+  const keys = usage.windows.map((w) => w.key).join(",");
+  if (box.dataset.keys !== keys) {
+    box.dataset.keys = keys;
+    box.replaceChildren(...usage.windows.map((w) => {
+      const win = el("span", "win");
+      win.dataset.key = w.key;
+      const track = el("span", "track");
+      track.append(el("span", "fill"));
+      win.append(el("span", "label", t(w.key)), track, el("b"), el("span", "reset"));
+      return win;
+    }));
+  }
+  usage.windows.forEach((w) => {
+    const win = box.querySelector(`[data-key="${w.key}"]`);
+    const percent = Math.max(0, Math.min(100, Math.round(w.percent)));
+    const reset = w.resetsAt ? formatReset(w.resetsAt) : "";
+    win.className = "win" + (percent >= 90 ? " full" : percent >= 70 ? " warn" : "");
+    win.querySelector("b").textContent = percent + "%";
+    win.querySelector(".reset").textContent = reset ? `· ${t("resets")} ${reset}` : "";
+    const fill = win.querySelector(".fill");
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = percent + "%"; }));
+  });
+}
+
 function formatSpan(secs) {
   const mins = Math.floor(secs / 60);
   if (secs < 60) return `${Math.max(0, secs)}s`;
@@ -1121,6 +1183,7 @@ async function tick() {
     activity = data.activity || activity;
     activityAt = data.updatedAt || Date.now();
     renderTimer();
+    renderPlanUsage(data.planUsage);
     renderDesks(data.sessions);
     renderFeed(data.events);
     renderTasks(data.tasks, data.sessions);
