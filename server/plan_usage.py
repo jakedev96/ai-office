@@ -11,8 +11,35 @@ POLL_SECONDS = 120
 RETRY_SECONDS = 300
 WINDOWS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet")
 
+CACHE_FILE = Path.home() / ".cache" / "agent-office" / "plan-usage.json"
+CACHE_MAX_AGE_SECONDS = 6 * 3600
+
 _lock = threading.Lock()
 _snapshot = {"windows": [], "fetchedAt": None, "error": None}
+
+
+def _load_cache():
+    # Last good windows only (percentages and reset times, no credentials), so a restart does not show empty bars.
+    try:
+        raw = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    fetched = raw.get("fetchedAt")
+    windows = raw.get("windows")
+    if not isinstance(windows, list) or not isinstance(fetched, (int, float)):
+        return
+    if time.time() - fetched / 1000 > CACHE_MAX_AGE_SECONDS:
+        return
+    with _lock:
+        _snapshot.update(windows=windows, fetchedAt=fetched)
+
+
+def _save_cache(windows, fetched_at):
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_FILE.write_text(json.dumps({"windows": windows, "fetchedAt": fetched_at}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def snapshot():
@@ -73,10 +100,15 @@ def _poll():
         with _lock:
             if windows is not None:
                 _snapshot.update(windows=windows, fetchedAt=time.time() * 1000, error=None)
+                fetched_at = _snapshot["fetchedAt"]
             else:
                 _snapshot["error"] = error
+                fetched_at = None
+        if fetched_at:
+            _save_cache(windows, fetched_at)
         time.sleep(POLL_SECONDS if error is None else RETRY_SECONDS)
 
 
 def start():
+    _load_cache()
     threading.Thread(target=_poll, daemon=True).start()
