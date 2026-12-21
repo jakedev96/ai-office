@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import argparse
+import bisect
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -80,6 +83,7 @@ class Config:
         )
         self.stages = [{"role": r["role"], "match": re.compile(r["match"], re.IGNORECASE)} for r in raw.get("stages", [])]
         self.stage_hours = float(raw.get("stageHours", 6))
+        self.stages_digest = hashlib.md5(json.dumps(raw.get("stages", []), sort_keys=True).encode()).hexdigest()[:8]
         self.orchestrator = raw.get("orchestrator", {})
         self.insights = raw.get("insights") or {}
         self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
@@ -102,7 +106,7 @@ class Config:
 
 CONFIG = None
 state_lock = threading.Lock()
-current = {"sessions": [], "orchestrators": [], "tasks": [], "events": [], "updatedAt": 0,
+current = {"sessions": [], "orchestrators": [], "live": [], "tasks": [], "events": [], "updatedAt": 0,
            "activity": {"totalMs": 0, "working": 0, "state": "inactive", "idleMs": 0}}
 IDLE_RESET_SECONDS = 120
 activity_clock = {"last": None, "working": 0, "idleSince": None}
@@ -212,6 +216,8 @@ MIN_BURST_MS = 30 * 1000
 class TranscriptUsage:
     def __init__(self):
         self.stage_marks = {}
+        self.current_stage = None
+        self.message_stage = {}
         self.last_action = None
         self.last_action_at = 0
         self.stage_log = []
@@ -294,6 +300,7 @@ class TranscriptUsage:
                 (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0,
             )
             self.by_message[message.get("id") or entry.get("uuid")] = counts
+            self.message_stage[message.get("id") or entry.get("uuid")] = self.current_stage
             self.last_context = counts[0] + counts[1] + counts[2]
             self.max_context = max(self.max_context, self.last_context)
             stamp = entry.get("timestamp")
@@ -351,6 +358,7 @@ class TranscriptUsage:
         stage = stage_for(label) if CONFIG.stages else None
         at = codex_source.iso_ms(stamp)
         if stage and at:
+            self.current_stage = stage
             self.stage_marks[stage] = max(self.stage_marks.get(stage, 0), at)
             if not self.stage_log or self.stage_log[-1][1] != stage:
                 self.stage_log.append((at, stage))
@@ -425,6 +433,53 @@ def weighted_tokens(fresh, cache_write_5m, cache_write_1h, cache_read, output):
                  + cache_read * CACHE_READ_WEIGHT + output * OUTPUT_WEIGHT)
 
 
+agent_stage_cache = {}
+
+
+def agent_stage(sub_path):
+    """Stage implied by a subagent's type (e.g. a verifier subagent is review work), or None."""
+    if sub_path in agent_stage_cache:
+        return agent_stage_cache[sub_path]
+    meta = sub_path.with_name(sub_path.stem + ".meta.json")
+    try:
+        kind = json.loads(read_text(meta)).get("agentType")
+    except (ValueError, AttributeError):
+        return None
+    if not kind:
+        return None
+    agent_stage_cache[sub_path] = stage_for("agent:" + kind)
+    return agent_stage_cache[sub_path]
+
+
+def stage_breakdown(path, main):
+    """Split a session's tokens by gstack stage: the main thread by the stage active when each message was
+    sent, each subagent by the stage active when it started. What happens before any stage is "orchestrator"."""
+    sums = {}
+
+    def add(stage, counts):
+        bucket = sums.setdefault(stage or "orchestrator", [0, 0, 0, 0, 0])
+        for i, value in enumerate(counts):
+            bucket[i] += value
+
+    for message_id, counts in main.by_message.items():
+        add(main.message_stage.get(message_id), counts)
+    log = sorted(main.stage_log)
+    times = [at for at, _ in log]
+    sub_dir = path.with_suffix("") / "subagents"
+    if sub_dir.is_dir():
+        for sub_path in sub_dir.glob("*.jsonl"):
+            sub = usage_of(sub_path)
+            index = bisect.bisect_right(times, codex_source.iso_ms(sub.first_at) or 0)
+            stage = agent_stage(sub_path) or (log[index - 1][1] if index else None)
+            for counts in sub.by_message.values():
+                add(stage, counts)
+    return {
+        stage: {"input": c[0], "cacheWrite": c[1], "cacheRead": c[2], "output": c[3],
+                "weighted": weighted_tokens(c[0], c[1] - c[4], c[4], c[2], c[3])}
+        for stage, c in sums.items()
+    }
+
+
 def session_tokens(path):
     main = usage_of(path)
     sums = main.totals()
@@ -441,6 +496,7 @@ def session_tokens(path):
         "context": main.last_context, "model": main.model, "subagents": subagents,
         "maxContext": main.max_context, "turns": len(main.by_message),
         "firstAt": main.first_at, "lastAt": main.last_at,
+        "stages": stage_breakdown(path, main) if CONFIG.stages else None,
     }
 
 
@@ -449,8 +505,12 @@ def stage_marks_of(path):
     sub_dir = path.with_suffix("") / "subagents"
     if sub_dir.is_dir():
         for sub_path in sub_dir.glob("*.jsonl"):
-            for stage, at in usage_of(sub_path).stage_marks.items():
+            sub = usage_of(sub_path)
+            for stage, at in sub.stage_marks.items():
                 marks[stage] = max(marks.get(stage, 0), at)
+            typed = agent_stage(sub_path)
+            if typed and sub.bursts:
+                marks[typed] = max(marks.get(typed, 0), sub.bursts[-1][1])
     return marks
 
 
@@ -463,6 +523,40 @@ def last_action_of(path):
             if tracker.last_action and tracker.last_action_at > best[0]:
                 best = (tracker.last_action_at, tracker.last_action)
     return best[1]
+
+
+LIVE_SUBAGENT_SECONDS = 45
+
+
+def subagent_meta(sub_path):
+    try:
+        return json.loads(read_text(sub_path.with_name(sub_path.stem + ".meta.json")))
+    except (ValueError, AttributeError):
+        return {}
+
+
+def live_subagents(path, parent):
+    """Subagents whose transcript is still being written: they run in the background, so the parent
+    session can look idle while they work."""
+    sub_dir = path.with_suffix("") / "subagents"
+    if not sub_dir.is_dir():
+        return []
+    now = time.time()
+    out = []
+    for sub_path in sub_dir.glob("agent-*.jsonl"):
+        try:
+            if now - sub_path.stat().st_mtime > LIVE_SUBAGENT_SECONDS:
+                continue
+        except OSError:
+            continue
+        meta = subagent_meta(sub_path)
+        tracker = usage_of(sub_path)
+        out.append({
+            "kind": "subagent", "name": meta.get("agentType") or "subagent", "parent": parent,
+            "doing": tracker.last_action or meta.get("description") or "",
+            "at": codex_source.iso_ms(tracker.first_at) or 0, "stage": agent_stage(sub_path),
+        })
+    return out
 
 
 def stage_sessions(entry, path):
@@ -504,6 +598,7 @@ def read_sessions():
     sessions = []
     orchestrators = []
     stage_inputs = []
+    live = []
     for item in raw:
         name = item.get("name") or ""
         role = role_of(name)
@@ -527,19 +622,24 @@ def read_sessions():
             "activity": tracker.last_label if tracker else None,
             "waiting": tracker.waiting() if tracker else None,
         }
+        if path:
+            live += live_subagents(path, name)
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
         elif path and usage_of(path).is_orchestrator():
             entry["doing"] = last_action_of(path) if entry["busy"] else None
             orchestrators.append({**entry, "role": "orchestrator"})
             stage_inputs.append((entry, path))
+        elif path and entry["busy"]:
+            live.append({"kind": "session", "name": name, "parent": "", "doing": last_action_of(path) or "",
+                         "at": entry["startedAt"] or 0, "stage": None})
     for entry, path in stage_inputs:
         sessions += stage_sessions(entry, path)
     if CONFIG.codex.get("enabled"):
         extra = codex_source.read_codex(CONFIG.codex)
         sessions += [s for s in extra["sessions"] if s["role"] in CONFIG.role_keys]
         orchestrators += extra["orchestrators"]
-    return {"sessions": sessions, "orchestrators": orchestrators}
+    return {"sessions": sessions, "orchestrators": orchestrators, "live": live}
 
 
 def parse_front_matter(text):
@@ -725,11 +825,13 @@ def usage_record(session_id, name, role, tokens, effort, source):
         "startedAt": tokens.get("firstAt"), "endedAt": tokens.get("lastAt"), "turns": tokens.get("turns"),
         "input": tokens["input"], "cacheWrite": tokens["cacheWrite"], "cacheRead": tokens["cacheRead"],
         "output": tokens["output"], "weighted": tokens["weighted"], "maxContext": tokens.get("maxContext"),
-        "subagents": tokens["subagents"],
+        "subagents": tokens["subagents"], "stages": tokens.get("stages"),
+        "stagesVer": CONFIG.stages_digest if tokens.get("stages") else None,
     }
 
 
 ledger_source = {}
+ledger_staged = set()
 
 
 def load_ledger():
@@ -741,10 +843,15 @@ def load_ledger():
             continue
         recorded[record.get("sessionId")] = record.get("weighted")
         ledger_source[record.get("sessionId")] = record.get("source")
+        if record.get("stages") and record.get("stagesVer") == CONFIG.stages_digest:
+            ledger_staged.add(record.get("sessionId"))
+        else:
+            ledger_staged.discard(record.get("sessionId"))
     return recorded
 
 
 USAGE_WINDOW_DAYS = 30
+USAGE_MAX_DAYS = 366
 USAGE_TASKS_SENT = 300
 usage_cache = {"key": None, "data": None}
 
@@ -758,13 +865,28 @@ def parse_time(value):
         return None
 
 
-def usage_summary():
+def usage_range(start, end, today):
+    """Resolve the requested period: dates as YYYY-MM-DD, default the last 30 days, at most a year, never in the future."""
+    def parse(value):
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date() if value and INSIGHTS_DATE.match(value) else None
+        except ValueError:
+            return None
+    last = min(parse(end) or today, today)
+    first = parse(start) or last - timedelta(days=USAGE_WINDOW_DAYS - 1)
+    if first > last:
+        first = last
+    return max(first, last - timedelta(days=USAGE_MAX_DAYS - 1)), last
+
+
+def usage_summary(start=None, end=None):
     try:
         mtime = CONFIG.usage_file.stat().st_mtime
     except OSError:
         mtime = None
     today = datetime.now().astimezone().date()
-    key = (mtime, today)
+    first, last = usage_range(start, end, today)
+    key = (mtime, today, first, last)
     if usage_cache["key"] == key:
         return usage_cache["data"]
     latest = {}
@@ -776,10 +898,11 @@ def usage_summary():
                 continue
             latest[record.get("sessionId")] = record
     days = {}
-    for offset in range(USAGE_WINDOW_DAYS - 1, -1, -1):
-        day = (today - timedelta(days=offset)).isoformat()
+    for offset in range((last - first).days, -1, -1):
+        day = (last - timedelta(days=offset)).isoformat()
         days[day] = {"date": day, "total": 0, "roles": {}}
     totals = {"today": 0, "week": 0, "month": 0}
+    counts = {"today": 0, "week": 0, "month": 0}
     tasks, models = {}, {}
     composition = {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}
     raw = {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}
@@ -790,25 +913,32 @@ def usage_summary():
         if when is None:
             continue
         age = (today - when.date()).days
-        if age < 0 or age >= USAGE_WINDOW_DAYS:
-            continue
         weighted = record.get("weighted") or 0
-        role = record.get("role") or "?"
-        seen_roles.add(role)
-        sessions += 1
-        day = days[when.date().isoformat()]
-        day["total"] += weighted
-        day["roles"][role] = day["roles"].get(role, 0) + weighted
-        totals["month"] += weighted
-        if age <= 6:
-            totals["week"] += weighted
         if age == 0:
             totals["today"] += weighted
+            counts["today"] += 1
+        if 0 <= age <= 6:
+            totals["week"] += weighted
+            counts["week"] += 1
+        if not first <= when.date() <= last:
+            continue
+        role = record.get("role") or "?"
+        parts = record.get("stages") if role == "orchestrator" else None
+        shares = {stage: part.get("weighted") or 0 for stage, part in parts.items()} if parts else {role: weighted}
+        seen_roles.update(shares)
+        sessions += 1
+        counts["month"] += 1
+        day = days[when.date().isoformat()]
+        day["total"] += weighted
+        for share_role, share in shares.items():
+            day["roles"][share_role] = day["roles"].get(share_role, 0) + share
+        totals["month"] += weighted
         task = tasks.setdefault(record.get("task") or record.get("name") or "?",
                                 {"weighted": 0, "sessions": 0, "roles": {}, "lastAt": None})
         task["weighted"] += weighted
         task["sessions"] += 1
-        task["roles"][role] = task["roles"].get(role, 0) + weighted
+        for share_role, share in shares.items():
+            task["roles"][share_role] = task["roles"].get(share_role, 0) + share
         stamp = when.isoformat()
         task["lastAt"] = max(task["lastAt"] or stamp, stamp)
         model = record.get("model") or "?"
@@ -826,7 +956,8 @@ def usage_summary():
     orchestrator = tasks.pop("orchestrator", None)
     top = sorted(({"task": name, **info} for name, info in tasks.items()), key=lambda t: t["weighted"], reverse=True)
     data = {
-        "windowDays": USAGE_WINDOW_DAYS, "sessions": sessions, "totals": totals,
+        "windowDays": (last - first).days + 1, "range": {"from": first.isoformat(), "to": last.isoformat()},
+        "isDefaultRange": (last, (last - first).days + 1) == (today, USAGE_WINDOW_DAYS), "sessions": sessions, "totals": totals, "sessionCounts": counts,
         "days": list(days.values()), "tasks": top[:USAGE_TASKS_SENT], "taskCount": len(tasks),
         "orchestrator": orchestrator["weighted"] if orchestrator else 0,
         "models": models, "composition": {k: round(v) for k, v in composition.items()}, "raw": raw,
@@ -842,6 +973,8 @@ def append_usage(record):
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     ledger[record["sessionId"]] = record["weighted"]
     ledger_source[record["sessionId"]] = record.get("source")
+    if record.get("stages") and record.get("stagesVer") == CONFIG.stages_digest:
+        ledger_staged.add(record["sessionId"])
 
 
 def record_finished_usage(sessions, orchestrators):
@@ -886,13 +1019,14 @@ def sweep_usage(days, idle_seconds=0, source="sweep"):
                 continue
             sweep_seen[path] = mtime
             session_id = path.stem
-            if session_id in ledger and ledger_source.get(session_id) not in ("backfill", "sweep"):
-                continue
             tracker = usage_of(path)
             agent = tracker.agent_setting if tracker.agent_setting != "claude" else None
             role = "orchestrator" if tracker.is_orchestrator() else (canonical_role(agent) if agent else MANUAL_ROLE)
+            needs_stages = role == "orchestrator" and bool(CONFIG.stages) and session_id not in ledger_staged
+            if session_id in ledger and ledger_source.get(session_id) not in ("backfill", "sweep") and not needs_stages:
+                continue
             tokens = session_tokens(path)
-            if not tokens["weighted"] or ledger.get(session_id) == tokens["weighted"]:
+            if not tokens["weighted"] or (ledger.get(session_id) == tokens["weighted"] and not needs_stages):
                 continue
             effort = role_effort(role) if role not in ("orchestrator", MANUAL_ROLE) else None
             append_usage(usage_record(session_id, untracked_name(tracker, role, session_id), role, tokens, effort, source))
@@ -1016,6 +1150,12 @@ def update_activity(sessions, now):
     current["activity"] = {"totalMs": total, "working": working, "state": state, "idleMs": idle_ms}
 
 
+def live_as_agents(snapshot):
+    """Busy sessions outside the funnel and running subagents also count as work for the activity clock."""
+    return [{"status": "working", "busy": True, "turnStartedAt": a.get("at") or None}
+            for a in snapshot.get("live", [])]
+
+
 def tracked_agents(snapshot):
     """Sessions plus Codex root threads: a plain Codex chat (no subagents) still feeds timeline and timer."""
     roots = [o for o in snapshot["orchestrators"] if o.get("provider") == "codex"]
@@ -1037,9 +1177,10 @@ def poller():
             if snapshot is not None:
                 agents = tracked_agents(snapshot)
                 diff_and_record(agents, tasks, first_run)
-                update_activity([a for a in agents if a.get("provider") != "stage"], time.time() * 1000)
+                update_activity([a for a in agents if a.get("provider") != "stage"] + live_as_agents(snapshot), time.time() * 1000)
                 current["sessions"] = snapshot["sessions"]
                 current["orchestrators"] = snapshot["orchestrators"]
+                current["live"] = snapshot.get("live", [])
                 if CONFIG.tokens:
                     record_finished_usage(snapshot["sessions"], snapshot["orchestrators"])
                 first_run = False
@@ -1093,6 +1234,7 @@ def clean_sessions():
         if snapshot is not None:
             current["sessions"] = snapshot["sessions"]
             current["orchestrators"] = snapshot["orchestrators"]
+            current["live"] = snapshot.get("live", [])
         current["events"] = load_events()
         current["updatedAt"] = time.time() * 1000
     payload = {"removed": len(removed), "kept": kept, "failed": [s["name"] for s in failed]}
@@ -1200,21 +1342,46 @@ def inside(target, roots):
     return any(root.resolve() in resolved.parents for root in roots)
 
 
+def state_etag(payload):
+    # Same tag while nothing visible changed: the clock fields below move on every poll, the UI extrapolates them locally.
+    stable = {k: v for k, v in payload.items() if k != "updatedAt"}
+    stable["activity"] = {k: v for k, v in (payload.get("activity") or {}).items() if k not in ("totalMs", "idleMs")}
+    digest = hashlib.md5(json.dumps(stable, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    return f'"state-{digest}"'
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         return
 
-    def send_body(self, status, body, content_type):
+    def send_body(self, status, body, content_type, etag=None):
+        if etag and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
         data = body.encode("utf-8") if isinstance(body, str) else body
+        packed = len(data) > 1024 and content_type.startswith(("text/", "application/json")) and "gzip" in self.headers.get("Accept-Encoding", "")
+        if packed:
+            data = gzip.compress(data, 4)
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache" if etag else "no-store")
+        if etag:
+            self.send_header("ETag", etag)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
-    def send_json(self, payload):
-        self.send_body(200, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
+    def send_json(self, payload, etag=None):
+        if etag and self.headers.get("If-None-Match") == etag:
+            self.send_body(304, b"", "application/json", etag)
+            return
+        self.send_body(200, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8", etag)
 
     def not_found(self):
         self.send_body(404, "not found", "text/plain; charset=utf-8")
@@ -1223,7 +1390,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         if url.path == "/":
-            self.send_body(200, UI_FILE.read_bytes(), "text/html; charset=utf-8")
+            stat = UI_FILE.stat()
+            self.send_body(200, UI_FILE.read_bytes(), "text/html; charset=utf-8", f'"ui-{stat.st_mtime_ns}-{stat.st_size}"')
         elif url.path == "/api/config":
             self.send_json(CONFIG.public())
         elif url.path == "/api/state":
@@ -1231,9 +1399,9 @@ class Handler(BaseHTTPRequestHandler):
                 payload = {**current, "roles": CONFIG.role_keys}
             if CONFIG.plan_usage:
                 payload["planUsage"] = plan_usage.snapshot()
-            self.send_json(payload)
+            self.send_json(payload, state_etag(payload))
         elif url.path == "/api/usage":
-            self.send_json(usage_summary())
+            self.send_json(usage_summary(query.get("from", [None])[0], query.get("to", [None])[0]))
         elif url.path == "/api/insights":
             self.send_json(insights_report(query.get("date", [None])[0]))
         elif url.path == "/api/roles":
