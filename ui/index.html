@@ -210,26 +210,11 @@ main {
 .statusbox .options button { font: inherit; font-size: 11px; text-align: left; padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .statusbox .options button:hover { border-color: var(--blocked); }
 
-.chips { display: flex; flex-direction: column; gap: 3px; width: 100%; }
-.chip {
-  display: flex; align-items: center; gap: 6px; font-size: 11px; background: var(--surface-2); border-radius: 8px;
-  padding: 2px 8px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
-  animation: pop .35s ease-out;
-}
-.chip b { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--idle); }
-.chip.working b { background: var(--working); }
-.chip.blocked b { background: var(--blocked); }
-.chip.done b { background: var(--done); }
-.chip span { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-.chip { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
-.chip .badges { flex: 0 0 100%; min-width: 0; display: flex; gap: 4px; padding-left: 13px; }
 .badge { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 9.5px; line-height: 1.5; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--muted); }
 .badge[class*="effort-"] { flex: none; }
 .badge.effort-low { color: var(--done); }
 .badge.effort-medium { color: var(--working); }
 .badge.effort-high, .badge.effort-xhigh, .badge.effort-max { color: var(--blocked); }
-.chip.done .tok { color: var(--done); }
-.chip .tok { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 13px; line-height: 1.25; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
@@ -828,6 +813,40 @@ body[data-scene="claude"] .desk.blocked .avatar { animation: an-claude-b 1.4s ea
 @keyframes an-claude-w { 0%,100% { box-shadow: 0 0 0 0 rgba(217,119,87,.55); transform: scale(1); } 50% { box-shadow: 0 0 0 10px rgba(217,119,87,0); transform: scale(1.05); } }
 @keyframes an-claude-b { 0%,100% { box-shadow: 0 0 0 0 rgba(106,155,204,0); } 50% { box-shadow: 0 0 0 9px rgba(106,155,204,.45); } }
 body[data-scene="claude"] #scene-art { inset: 0; width: 100%; height: 100%; overflow: hidden; }
+
+.desk .tokens:empty, .desk .region:empty { display: none; }
+body:not([data-scene="office"]) .desk::before {
+  content: ""; position: absolute; z-index: -1; inset: -12px -10px -12px; pointer-events: none;
+  border-radius: 16px;
+  background: var(--desk-card, color-mix(in srgb, var(--surface) 58%, transparent));
+  border: 1px solid var(--desk-card-line, color-mix(in srgb, var(--line) 65%, transparent));
+  box-shadow: var(--desk-card-shadow, 0 4px 14px rgba(0,0,0,.18));
+  backdrop-filter: blur(5px) saturate(1.1); -webkit-backdrop-filter: blur(5px) saturate(1.1);
+  transition: border-color .3s, box-shadow .3s;
+}
+body:not([data-scene="office"]) .desk.working::before { border-color: color-mix(in srgb, var(--working) 70%, transparent); }
+body:not([data-scene="office"]) .desk.blocked::before { border-color: color-mix(in srgb, var(--blocked) 80%, transparent); }
+body:not([data-scene="office"]) .desk.done::before { border-color: color-mix(in srgb, var(--done) 60%, transparent); }
+body:not([data-scene="office"]) .desk.dragging::before { box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+body[data-scene="brain"] .desk::before, body[data-scene="space"] .desk::before, body[data-scene="starfar"] .desk::before { border-radius: 28px; }
+body[data-scene="anime"] .desk::before { border-radius: 24px; --desk-card-line: rgba(255,154,208,.55); --desk-card-shadow: 0 0 16px rgba(255,154,208,.3); }
+body[data-scene="rpg"] .desk::before { border-radius: 6px; border: 2px solid #b8892b; --desk-card: linear-gradient(rgba(42,27,17,.7), rgba(28,18,10,.7)); --desk-card-shadow: 0 0 0 1px #000, inset 0 0 0 1px #5a3d12, inset 0 0 14px rgba(0,0,0,.5); }
+body[data-scene="pixel"] .desk::before { border-radius: 0; border: 2px solid var(--line); backdrop-filter: none; --desk-card: color-mix(in srgb, var(--surface) 72%, transparent); --desk-card-shadow: 3px 3px 0 #000; }
+body[data-scene="heist"] .desk::before { border-radius: 0; --desk-card-shadow: 0 4px 14px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.06); }
+body[data-scene="cartoon"] .desk::before { border: 3px solid #111; --desk-card-shadow: 3px 3px 0 #111; }
+body[data-scene="comics"] .desk::before { border: 3px solid #000; border-radius: 4px; --desk-card-shadow: 4px 4px 0 #000; }
+body[data-scene="neon"] .desk::before { --desk-card-line: rgba(0,240,255,.55); --desk-card-shadow: 0 0 14px rgba(0,240,255,.35), inset 0 0 12px rgba(255,0,200,.12); }
+body[data-scene="cyber"] .desk::before { --desk-card-line: rgba(0,240,255,.4); --desk-card-shadow: 0 0 12px rgba(255,0,170,.25); }
+body[data-scene="matrix"] .desk::before { border-radius: 4px; --desk-card: rgba(2,12,4,.62); --desk-card-line: rgba(0,255,65,.45); --desk-card-shadow: 0 0 12px rgba(0,255,65,.22); }
+body[data-scene="arcade"] .desk::before { --desk-card-line: rgba(255,80,220,.5); --desk-card-shadow: 0 0 12px rgba(255,80,220,.3); }
+body[data-scene="noir"] .desk::before { border-radius: 6px; }
+body[data-scene="win98"] .desk::before { border-radius: 0; backdrop-filter: none; border: 2px solid; border-color: #fff #404040 #404040 #fff; --desk-card: rgba(0,48,48,.62); --desk-card-shadow: 1px 1px 0 #000; }
+body[data-scene="sitcom"] .desk::before { border-radius: 4px; --desk-card: rgba(30,28,40,.55); --desk-card-line: rgba(255,255,255,.7); }
+body[data-scene="memes"] .desk::before { border: 3px solid #111; border-radius: 10px; --desk-card: rgba(58,32,14,.6); --desk-card-shadow: 3px 3px 0 #111; }
+body[data-scene="shopperl"] .desk::before { border-radius: 10px; --desk-card: rgba(255,255,255,.62); --desk-card-line: rgba(0,45,98,.14); --desk-card-shadow: 0 1px 3px rgba(0,30,60,.1); }
+body[data-scene="shopperd"] .desk::before { border-radius: 10px; --desk-card: rgba(20,32,63,.62); --desk-card-line: rgba(255,255,255,.14); }
+body[data-scene="claude"] .desk::before { border-radius: 16px; --desk-card: rgba(255,255,255,.68); --desk-card-line: #E8E6DC; --desk-card-shadow: 0 1px 2px rgba(20,20,19,.06), 0 4px 14px rgba(20,20,19,.06); }
+body[data-scene="kitchen"] .desk::before { --desk-card-line: color-mix(in srgb, var(--line) 85%, transparent); }
 </style>
 </head>
 <body data-scene="office">
@@ -1290,7 +1309,7 @@ function buildDesk(key, isBoss) {
   skillsBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openRoleInfo(key, labelFor(key)); });
   avatar.append(typing, el("div", "bubble", "!"));
   desk.append(skillsBtn, avatar, el("div", "name", labelFor(key)), el("div", "region"), el("div", "sub"), el("div", "tokens"));
-  if (!isBoss) desk.append(el("div", "chips"), el("div", "boxes"));
+  if (!isBoss) desk.append(el("div", "boxes"));
   makeDraggable(desk, key);
   stage.append(desk);
   return desk;
@@ -2717,22 +2736,6 @@ function renderDesks(sessions) {
       sub.textContent = list.length ? t("activeCount", active, list.length) : t("free");
     }
     renderBoxes(desk, role, list);
-    const chips = desk.querySelector(".chips");
-    const existing = new Map([...chips.children].map((c) => [c.dataset.id, c]));
-    const keep = new Set();
-    list.slice(0, 3).forEach((s, i) => {
-      const st = normalize(s.status, s.busy);
-      keep.add(s.id);
-      let chip = existing.get(s.id);
-      if (!chip) { chip = el("div", "chip"); chip.dataset.id = s.id; chip.append(el("b"), el("span"), el("em", "tok"), el("div", "badges")); }
-      chip.className = "chip " + st;
-      chip.title = `${s.name} · ${t(st)} · claude attach ${s.id}\n${describeTokens(s)}`;
-      chip.querySelector("span").textContent = s.task != null ? s.task : s.name;
-      chip.querySelector(".tok").textContent = [s.tokens ? "≈" + formatTokens(costTokens(s.tokens)) : "", elapsedOf(s)].filter(Boolean).join(" · ");
-      renderBadges(chip.querySelector(".badges"), s);
-      if (chips.children[i] !== chip) chips.insertBefore(chip, chips.children[i] || null);
-    });
-    existing.forEach((chip, id) => { if (!keep.has(id)) chip.remove(); });
     const tokensLine = desk.querySelector(".tokens");
     tokensLine.textContent = deskTokensLine(list);
     tokensLine.title = list.map(describeTokens).join("\n\n");
@@ -2771,7 +2774,7 @@ function pipActive() {
     const state = normalize(s.status, s.busy);
     if ((state !== "working" && state !== "blocked") || !roles.includes(s.role)) return;
     if (s.provider === "stage" && subStages.has(s.role)) return;
-    items.push({ key: s.role, state, detail: s.name.slice(s.role.length + 1), doing: s.doing || "", at: s.turnStartedAt || s.lastActiveAt || s.startedAt || 0, rank: 0 });
+    items.push({ key: s.role, state, detail: s.name.slice(s.role.length + 1), doing: s.doing || "", activity: s.activity || "", waiting: s.waiting || null, sid: s.id, at: s.turnStartedAt || s.lastActiveAt || s.startedAt || 0, rank: 0 });
   });
   subs.forEach((agent) => {
     const key = roles.includes(agent.stage) ? agent.stage : "orchestrator";
@@ -2842,11 +2845,55 @@ function layoutPipGrid(box, count) {
   box.dataset.count = count;
 }
 
+const PIP_CLEAN = (text) => (text || "").replace(/^(Chamando|Calling)\s+/, "");
+
+function pipSpeechOf(item) {
+  const blocked = item.state === "blocked";
+  const text = blocked
+    ? (item.waiting && (item.waiting.question || item.waiting.tool)) || t("clickToAnswer")
+    : PIP_CLEAN(item.activity || item.doing);
+  if (!text) return null;
+  const options = blocked ? ((item.waiting && item.waiting.options) || []).filter(Boolean) : [];
+  return { blocked, text, options: blocked && !options.length ? [t("clickToAnswer")] : options };
+}
+
+function buildPipSpeech(doc, item, maxOptions) {
+  const speech = pipSpeechOf(item);
+  if (!speech) return null;
+  const box = doc.createElement("div");
+  box.className = "speech" + (speech.blocked ? " waiting" : "");
+  const who = doc.createElement("div");
+  who.className = "who";
+  who.append(doc.createElement("b"), Object.assign(doc.createElement("span"), { textContent: speech.blocked ? t("blocked") : t("working") }));
+  const text = doc.createElement("div");
+  text.className = "stext";
+  text.textContent = speech.text;
+  box.append(who, text);
+  if (speech.blocked) {
+    const options = doc.createElement("div");
+    options.className = "opts";
+    speech.options.slice(0, maxOptions).forEach((label) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.title = t("clickToAnswer");
+      button.addEventListener("click", () => { if (item.sid) openSession(item.key, item.sid); });
+      options.append(button);
+    });
+    box.append(options);
+  }
+  return box;
+}
+
+function pipSpeechSignature(item) {
+  const speech = pipSpeechOf(item);
+  return speech ? [speech.blocked, speech.text, speech.options.join("|")] : null;
+}
+
 function renderPipList(box, doc, items) {
-  const clean = (text) => (text || "").replace(/^(Chamando|Calling)\s+/, "");
   const extra = Math.max(0, items.length - PIP_MAX_TILES);
   const shown = extra ? items.slice(0, PIP_MAX_TILES - 1) : items;
-  const signature = JSON.stringify([shown.map((i) => [i.key, i.state, i.detail, clean(i.doing)]), extra, avatarTheme]);
+  const signature = JSON.stringify([shown.map((i) => [i.key, i.state, i.detail, pipSpeechSignature(i)]), extra, avatarTheme]);
   if (box.dataset.signature !== signature) {
     box.dataset.signature = signature;
     const tiles = shown.map((item) => {
@@ -2863,14 +2910,13 @@ function renderPipList(box, doc, items) {
       const name = doc.createElement("div");
       name.className = "tname";
       name.textContent = labelFor(item.key);
-      const doing = doc.createElement("div");
-      doing.className = "tdo";
-      doing.textContent = clean(item.doing) || (item.state === "blocked" ? t("clickToAnswer") : "");
       const detail = doc.createElement("div");
       detail.className = "tdet";
       detail.textContent = item.detail;
-      cap.append(name, doing, detail);
-      tile.append(face, cap);
+      const speech = buildPipSpeech(doc, item, shown.length > 4 ? 1 : 2);
+      if (speech) tile.classList.add("talk");
+      cap.append(name, detail);
+      tile.append(...(speech ? [speech] : []), face, cap);
       if (item.state === "blocked") tile.append(flag);
       return tile;
     });
@@ -2909,7 +2955,14 @@ function renderPip() {
   card.className = "main " + main.state;
   $("flag").hidden = main.state !== "blocked";
   $("state").textContent = t(main.state === "idle" ? "pipIdle" : main.state);
-  $("doing").textContent = (main.doing || "").replace(/^(Chamando|Calling)\s+/, "") || (main.state === "blocked" ? t("clickToAnswer") : "");
+  const speechBox = $("speech");
+  const speechSig = JSON.stringify(pipSpeechSignature(main));
+  if (speechBox.dataset.signature !== speechSig) {
+    speechBox.dataset.signature = speechSig;
+    const built = buildPipSpeech(doc, main, 3);
+    speechBox.replaceChildren(...(built ? [built] : []));
+  }
+  card.classList.toggle("hasSpeech", !!speechBox.firstChild);
   $("detail").textContent = main.detail;
   const thumbs = $("thumbs");
   const rest = items.slice(1, 4);
@@ -2933,36 +2986,62 @@ html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
 #main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.2); width: 92vw; padding: 0 0 calc(var(--u) * 1.5); text-align: center; }
 #main.idle { opacity: .55; }
-#avatar { position: relative; width: calc(var(--u) * 38); aspect-ratio: 1; border-radius: 50%; border: max(3px, 1vmin) solid var(--idle); background: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 8vmin; color: var(--muted); flex: none; }
+#avatar { position: relative; width: calc(var(--u) * 32); aspect-ratio: 1; border-radius: 50%; border: max(3px, 1vmin) solid var(--idle); background: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 8vmin; color: var(--muted); flex: none; }
 #face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
 #face img { width: 100%; height: 100%; object-fit: cover; }
 #main.working #avatar { border-color: var(--working); animation: bob 1.3s ease-in-out infinite; }
 #main.blocked #avatar { border-color: var(--blocked); animation: alert 1s ease-in-out infinite; }
 #flag { position: absolute; top: 1vmin; right: 1vmin; width: 9vmin; height: 9vmin; border-radius: 50%; background: var(--blocked); color: #1f1d1a; display: grid; place-items: center; font-weight: 800; font-size: 6vmin; }
 #flag[hidden] { display: none; }
-#name { font-weight: 700; font-size: max(6px, calc(var(--u) * 3.5)); line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
-#state { font-size: max(5px, calc(var(--u) * 2.1)); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+#name { font-weight: 700; font-size: max(13px, calc(var(--u) * 4.8)); line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
+#state { font-size: max(10px, calc(var(--u) * 3)); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 #main.working #state { color: var(--working); }
 #main.blocked #state { color: var(--blocked); }
-#doing { font-size: max(6px, calc(var(--u) * 2.7)); line-height: 1.25; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-#doing:empty, #detail:empty { display: none; }
-#detail { font-size: max(5px, calc(var(--u) * 2)); color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#plan { order: -1; flex: none; width: 100%; padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: max(5px, calc(var(--u) * 2)); color: var(--muted); font-variant-numeric: tabular-nums; }
+#speech:empty, #detail:empty { display: none; }
+#speech { width: 100%; order: -1; margin-bottom: calc(var(--u) * 2.2); }
+#main.hasSpeech #state { display: none; }
+#main.hasSpeech #avatar { width: calc(var(--u) * 24); }
+#detail { font-size: max(10px, calc(var(--u) * 2.8)); color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plan { order: -1; flex: none; width: 100%; padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: max(10px, calc(var(--u) * 2.8)); color: var(--muted); font-variant-numeric: tabular-nums; }
 #plan:empty { display: none; }
 #main[hidden], #list[hidden], #thumbs[hidden] { display: none; }
 #list { flex: 1; min-height: 0; width: 100%; padding: calc(var(--u) * 1.2); display: grid; gap: calc(var(--u) * 1.2); }
 .tile { position: relative; min-width: 0; min-height: 0; container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); border: max(2px, calc(var(--u) * .45)) solid var(--line); border-radius: calc(var(--u) * 2); overflow: hidden; }
 .tile.working { border-color: var(--working); animation: speak 1.8s ease-in-out infinite; }
 .tile.blocked { border-color: var(--blocked); animation: alert 1s ease-in-out infinite; }
-.tav { flex: none; width: min(44cqw, 46cqh); aspect-ratio: 1; margin-bottom: 22cqh; border-radius: 50%; border: max(2px, 1.4cqmin) solid var(--idle); overflow: hidden; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; color: var(--muted); }
+.tav { flex: none; width: min(38cqw, 36cqh); aspect-ratio: 1; margin-bottom: 34cqh; border-radius: 50%; border: max(2px, 1.4cqmin) solid var(--idle); overflow: hidden; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; color: var(--muted); }
 .tile.working .tav { border-color: var(--working); }
 .tile.blocked .tav { border-color: var(--blocked); }
 .tav img { width: 100%; height: 100%; object-fit: cover; }
 .tcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 4cqmin 5cqmin; display: flex; flex-direction: column; gap: .6cqmin; text-align: left; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 72%, transparent) 45%); }
-.tname { font-weight: 700; font-size: max(6px, 7.4cqmin); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdo { font-size: max(5px, 6.2cqmin); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.tdet { font-size: max(5px, 5cqmin); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdo:empty, .tdet:empty { display: none; }
+.tname { font-weight: 700; font-size: max(12px, 10.5cqmin); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.speech { position: relative; background: var(--surface); border: max(1px, calc(var(--u) * .3)) solid var(--line); border-radius: calc(var(--u) * 1.8); padding: calc(var(--u) * 1) calc(var(--u) * 1.8); text-align: left; min-width: 0; }
+.speech::before { content: ""; position: absolute; left: 50%; bottom: calc(var(--u) * -.9); width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); background: var(--surface); border: inherit; border-width: 0 max(1px, calc(var(--u) * .3)) max(1px, calc(var(--u) * .3)) 0; transform: translateX(-50%) rotate(45deg); }
+.speech.waiting { border-color: var(--blocked); }
+.speech .who { display: flex; align-items: center; gap: calc(var(--u) * 1); color: var(--muted); font-size: max(10px, calc(var(--u) * 2.6)); }
+.speech .who b { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); min-width: 5px; min-height: 5px; border-radius: 50%; flex: none; background: var(--working); animation: blink 1s infinite; }
+.speech.waiting .who { color: var(--blocked); font-weight: 600; }
+.speech.waiting .who b { background: var(--blocked); }
+.speech .stext { color: var(--ink); font-size: max(12px, calc(var(--u) * 3.4)); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.speech .opts { display: flex; flex-direction: column; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * .9); }
+.speech .opts button { font: inherit; font-size: max(11px, calc(var(--u) * 3)); text-align: left; padding: calc(var(--u) * .5) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.2); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speech .opts button:hover { border-color: var(--blocked); }
+@keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.tile .speech { padding: 1.6cqmin 3cqmin; border-radius: 3cqmin; margin: .6cqmin 0; }
+.tile .speech::before { display: none; }
+.tile .speech .who { font-size: max(9px, 6cqmin); gap: 2cqmin; }
+.tile .speech .who b { width: 3cqmin; height: 3cqmin; }
+.tile .speech .stext { font-size: max(10px, 8cqmin); -webkit-line-clamp: 2; }
+.tile .speech .opts { margin-top: 1.2cqmin; gap: .8cqmin; }
+.tile .speech .opts button { font-size: max(9px, 7cqmin); padding: .6cqmin 2.4cqmin; border-radius: 2cqmin; }
+.tdet { font-size: max(9px, 7cqmin); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdet:empty { display: none; }
+.tile.talk { justify-content: flex-start; gap: 3cqmin; padding: 2cqmin 3cqmin 3cqmin; }
+.tile.talk .tav { flex: none; width: min(22cqw, 22cqh); margin: 0; }
+.tile.talk .tcap { position: static; background: none; padding: 0; align-items: center; text-align: center; width: 100%; }
+.tile.talk .tname { max-width: 100%; }
+.tile.talk .tdet, .tile.talk .tflag { display: none; }
+.tile.talk > .speech { flex: none; width: 100%; margin: 0; }
 .tflag { position: absolute; top: 4cqmin; right: 4cqmin; width: 11cqmin; height: 11cqmin; border-radius: 50%; background: var(--blocked); color: #1f1d1a; display: grid; place-items: center; font-weight: 800; font-size: 8cqmin; }
 .tile.more { justify-content: center; font-size: max(10px, 22cqmin); font-weight: 700; color: var(--muted); background: var(--surface-2); }
 #plan .win { display: flex; align-items: center; gap: calc(var(--u) * 1.1); max-width: 100%; white-space: nowrap; }
@@ -3013,7 +3092,7 @@ async function openPip() {
     themeStyle.id = "theme";
     win.document.head.append(themeStyle);
     syncPipTheme();
-    win.document.body.innerHTML = '<div id="main" class="idle"><div id="avatar"><div id="face"></div><b id="flag" hidden>!</b></div><div id="name"></div><div id="state"></div><div id="doing"></div><div id="detail"></div></div><div id="plan"></div><div id="list" hidden></div><div id="thumbs"></div>';
+    win.document.body.innerHTML = '<div id="main" class="idle"><div id="avatar"><div id="face"></div><b id="flag" hidden>!</b></div><div id="name"></div><div id="state"></div><div id="speech"></div><div id="detail"></div></div><div id="plan"></div><div id="list" hidden></div><div id="thumbs"></div>';
     win.document.title = t("title");
     win.addEventListener("resize", () => { const box = win.document.getElementById("list"); if (box && !box.hidden) layoutPipGrid(box, Number(box.dataset.count) || 0); });
     win.addEventListener("pagehide", () => { pipWin = null; setPipWanted(false); });
