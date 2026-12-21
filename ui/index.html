@@ -816,7 +816,7 @@ body[data-scene="claude"] #scene-art { inset: 0; width: 100%; height: 100%; over
 
 .desk .tokens:empty, .desk .region:empty { display: none; }
 body:not([data-scene="office"]) .desk::before {
-  content: ""; position: absolute; z-index: -1; inset: -12px -10px -12px; pointer-events: none;
+  content: ""; position: absolute; z-index: -1; inset: -18px -16px -18px; pointer-events: none;
   border-radius: 16px;
   background: var(--desk-card, color-mix(in srgb, var(--surface) 58%, transparent));
   border: 1px solid var(--desk-card-line, color-mix(in srgb, var(--line) 65%, transparent));
@@ -2989,8 +2989,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 #avatar { position: relative; width: calc(var(--u) * 32); aspect-ratio: 1; border-radius: 50%; border: max(3px, 1vmin) solid var(--idle); background: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 8vmin; color: var(--muted); flex: none; }
 #face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
 #face img { width: 100%; height: 100%; object-fit: cover; }
-#main.working #avatar { border-color: var(--working); animation: bob 1.3s ease-in-out infinite; }
-#main.blocked #avatar { border-color: var(--blocked); animation: alert 1s ease-in-out infinite; }
+#main.working #avatar { border-color: var(--working); }
+#main.blocked #avatar { border-color: var(--blocked); }
 #flag { position: absolute; top: 1vmin; right: 1vmin; width: 9vmin; height: 9vmin; border-radius: 50%; background: var(--blocked); color: #1f1d1a; display: grid; place-items: center; font-weight: 800; font-size: 6vmin; }
 #flag[hidden] { display: none; }
 #name { font-weight: 700; font-size: max(13px, calc(var(--u) * 4.8)); line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
@@ -3007,8 +3007,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 #main[hidden], #list[hidden], #thumbs[hidden] { display: none; }
 #list { flex: 1; min-height: 0; width: 100%; padding: calc(var(--u) * 1.2); display: grid; gap: calc(var(--u) * 1.2); }
 .tile { position: relative; min-width: 0; min-height: 0; container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); border: max(2px, calc(var(--u) * .45)) solid var(--line); border-radius: calc(var(--u) * 2); overflow: hidden; }
-.tile.working { border-color: var(--working); animation: speak 1.8s ease-in-out infinite; }
-.tile.blocked { border-color: var(--blocked); animation: alert 1s ease-in-out infinite; }
+.tile.working { border-color: var(--working); }
+.tile.blocked { border-color: var(--blocked); }
 .tav { flex: none; width: min(38cqw, 36cqh); aspect-ratio: 1; margin-bottom: 34cqh; border-radius: 50%; border: max(2px, 1.4cqmin) solid var(--idle); overflow: hidden; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; color: var(--muted); }
 .tile.working .tav { border-color: var(--working); }
 .tile.blocked .tav { border-color: var(--blocked); }
@@ -3057,8 +3057,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb.working { border-color: var(--working); }
 .thumb.blocked { border-color: var(--blocked); }
-@keyframes bob { 50% { transform: translateY(-1.6vmin); } }
-@keyframes alert { 50% { box-shadow: 0 0 0 2.4vmin color-mix(in srgb, var(--blocked) 25%, transparent); } }
 `;
 
 function setPipWanted(value) {
@@ -3069,6 +3067,37 @@ function setPipWanted(value) {
   document.getElementById("pip-label").textContent = t("pipLabel") + (value && !pipWin ? ` (${t("pipArmed")})` : "");
 }
 
+function pipAvatarMotion(scene) {
+  const pick = (selector) => {
+    const m = selector.trim().match(/^(?:body\[data-scene="([^"]+)"\]\s+)?\.desk\.(working|blocked|done) \.avatar$/);
+    return m && (!m[1] || m[1] === scene) ? m[2] : null;
+  };
+  const rules = [];
+  const names = new Set();
+  const keyframes = new Map();
+  for (const sheet of document.styleSheets) {
+    let list;
+    try { list = sheet.cssRules; } catch { continue; }
+    for (const rule of list) {
+      if (rule.type === CSSRule.KEYFRAMES_RULE) { keyframes.set(rule.name, rule.cssText); continue; }
+      if (rule.type !== CSSRule.STYLE_RULE) continue;
+      const states = [...new Set(rule.selectorText.split(",").map(pick).filter(Boolean))];
+      if (!states.length) continue;
+      const animation = rule.style.getPropertyValue("animation");
+      const shadow = rule.style.getPropertyValue("box-shadow");
+      const name = rule.style.getPropertyValue("animation-name");
+      if (name && name !== "none") names.add(name);
+      const body = (animation ? `animation:${animation.replace(name, "pip-" + name)};` : "") + (shadow ? `box-shadow:${shadow};` : "");
+      if (!body) continue;
+      const selector = states.map((s) => `#main.${s} #avatar,.tile.${s} .tav,.thumb.${s}`).join(",");
+      rules.push(`${selector}{${body}}`);
+    }
+  }
+  const frames = [...names].map((n) => keyframes.get(n)).filter(Boolean)
+    .map((text, i) => text.replace("@keyframes ", "@keyframes pip-"));
+  return frames.join("\n") + "\n" + rules.join("\n");
+}
+
 function syncPipTheme() {
   if (!pipWin) return;
   const body = getComputedStyle(document.body);
@@ -3076,7 +3105,7 @@ function syncPipTheme() {
     .map((v) => `${v}:${body.getPropertyValue(v)}`).join(";");
   const sharp = avatarTheme === "pixel" ? "img{image-rendering:pixelated}" : "";
   const sheet = pipWin.document.getElementById("theme");
-  if (sheet) sheet.textContent = `:root{${vars}}body{font-family:${body.fontFamily};background-color:${body.backgroundColor};background-image:${body.backgroundImage};background-size:${body.backgroundSize};background-attachment:fixed}${sharp}`;
+  if (sheet) sheet.textContent = `:root{${vars}}body{font-family:${body.fontFamily};background-color:${body.backgroundColor};background-image:${body.backgroundImage};background-size:${body.backgroundSize};background-attachment:fixed}${sharp}${pipAvatarMotion(document.body.dataset.scene)}`;
 }
 
 async function openPip() {
