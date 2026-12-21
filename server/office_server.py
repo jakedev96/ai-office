@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -70,7 +71,12 @@ class Config:
         self.terminal = raw.get("terminal") or []
         self.roles = raw.get("roles", [])
         self.role_keys = [role["key"] for role in self.roles]
+        self.role_prefixes = sorted(
+            [(prefix, role["key"]) for role in self.roles for prefix in [role["key"], *(role.get("aliases") or [])]],
+            key=lambda pair: len(pair[0]), reverse=True,
+        )
         self.orchestrator = raw.get("orchestrator", {})
+        self.insights = raw.get("insights") or {}
         self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
         self.agent_dirs = [expand(d, self.workspace) for d in raw.get("agentDirs", [".claude/agents", "~/.claude/agents"])]
         self.skill_dirs = [expand(d, self.workspace) for d in raw.get("skillDirs", [".claude/skills", "~/.claude/skills"])]
@@ -85,6 +91,7 @@ class Config:
             "officeDir": str(self.office_dir),
             "orchestrator": {k: self.orchestrator.get(k) for k in ("label", "initials", "avatar")},
             "roles": [{k: role.get(k) for k in ("key", "label", "initials", "avatar")} for role in self.roles],
+            "insights": {k: self.insights.get(k) for k in ("label", "initials", "avatar")},
         }
 
 
@@ -107,10 +114,24 @@ def read_text(path):
 
 
 def role_of(name):
-    for role in sorted(CONFIG.role_keys, key=len, reverse=True):
-        if name.startswith(role + "-"):
+    for prefix, role in CONFIG.role_prefixes:
+        if name.startswith(prefix + "-"):
             return role
     return None
+
+
+def prefix_of(name, role):
+    for prefix, key in CONFIG.role_prefixes:
+        if key == role and name.startswith(prefix + "-"):
+            return prefix
+    return None
+
+
+def canonical_role(agent):
+    for prefix, key in CONFIG.role_prefixes:
+        if prefix == agent:
+            return key
+    return agent
 
 
 def session_status(raw):
@@ -121,6 +142,21 @@ def skill_matches(name):
     return name == CONFIG.orchestrator_skill or name.endswith(":" + CONFIG.orchestrator_skill)
 
 
+LABEL_KEYS = ("file_path", "command", "pattern", "description", "skill", "url", "query", "prompt")
+
+
+def shorten(text, limit=90):
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def tool_label(name, tool_input):
+    for key in LABEL_KEYS:
+        if tool_input.get(key):
+            return shorten(f"{name}: {tool_input[key]}")
+    return shorten(name or "")
+
+
 class TranscriptUsage:
     def __init__(self):
         self.offset = 0
@@ -129,10 +165,13 @@ class TranscriptUsage:
         self.model = None
         self.agent_setting = None
         self.agent_name = None
+        self.ai_title = None
         self.loaded_orchestrator = False
         self.max_context = 0
         self.first_at = None
         self.last_at = None
+        self.pending = {}
+        self.last_label = None
 
     def feed(self, path):
         try:
@@ -161,11 +200,18 @@ class TranscriptUsage:
         kind = entry.get("type")
         if self.agent_name is None and entry.get("agentName"):
             self.agent_name = entry["agentName"]
+        if kind == "ai-title":
+            self.ai_title = entry.get("aiTitle") or self.ai_title
+            return
         if kind == "agent-setting":
             self.agent_setting = entry.get("agentSetting")
             return
         if kind == "user":
             content = (entry.get("message") or {}).get("content")
+            if isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        self.pending.pop(block.get("tool_use_id"), None)
             if isinstance(content, str) and "<command-name>" in content:
                 for name in re.findall(r"<command-name>/?([^<]+)</command-name>", content):
                     if skill_matches(name.strip()):
@@ -174,6 +220,7 @@ class TranscriptUsage:
         if kind != "assistant":
             return
         message = entry.get("message") or {}
+        self.track_activity(message.get("content"))
         usage = message.get("usage") or {}
         if usage:
             counts = (
@@ -197,6 +244,30 @@ class TranscriptUsage:
                         and skill_matches(str((block.get("input") or {}).get("skill", ""))):
                     self.loaded_orchestrator = True
                     break
+
+    def track_activity(self, content):
+        if not isinstance(content, list):
+            return
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use":
+                self.pending[block.get("id")] = {"name": block.get("name"), "input": block.get("input") or {}}
+                self.last_label = tool_label(block.get("name"), block.get("input") or {})
+            elif block.get("type") == "text" and (block.get("text") or "").strip():
+                self.last_label = shorten(block["text"].strip().splitlines()[0])
+
+    def waiting(self):
+        for call in reversed(list(self.pending.values())):
+            if call["name"] == "AskUserQuestion":
+                questions = call["input"].get("questions") or []
+                first = questions[0] if questions and isinstance(questions[0], dict) else {}
+                options = [shorten(str(o.get("label", "")), 60) for o in first.get("options") or [] if isinstance(o, dict)]
+                return {"tool": call["name"], "question": shorten(str(first.get("question", "")), 240), "options": options}
+        if self.pending:
+            call = list(self.pending.values())[-1]
+            return {"tool": call["name"], "question": tool_label(call["name"], call["input"]), "options": []}
+        return None
 
     def is_orchestrator(self):
         return self.agent_setting == "orchestrator" or self.loaded_orchestrator
@@ -309,15 +380,19 @@ def read_sessions():
         except OSError:
             path = None
         tokens = session_tokens(path) if (path and CONFIG.tokens) else None
+        tracker = usage_of(path) if path else None
         entry = {
             "id": item.get("id") or item.get("sessionId"),
             "name": name,
+            "task": task_of(name, role),
             "status": session_status(item),
             "busy": item.get("status") == "busy",
             "startedAt": item.get("startedAt"),
             "tokens": tokens,
             "transcriptId": path.stem if path else None,
             "effort": role_effort(role) if role else None,
+            "activity": tracker.last_label if tracker else None,
+            "waiting": tracker.waiting() if tracker else None,
         }
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
@@ -438,6 +513,47 @@ def read_roles():
     return {key: role_info(key) for key in ["orchestrator", *CONFIG.role_keys]}
 
 
+INSIGHTS_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+INSIGHT_REF = re.compile(r"(\d{4}-\d{2}-\d{2})#(\d+)")
+
+
+def insights_applied():
+    applied = {}
+    if not CONFIG.office_dir.is_dir():
+        return applied
+    try:
+        manual = json.loads(read_text(CONFIG.office_dir / "_insights" / "applied.json") or "{}")
+    except ValueError:
+        manual = {}
+    for date, numbers in manual.items():
+        for number, note in numbers.items():
+            applied.setdefault(date, {}).setdefault(str(number), []).append({"file": note, "role": "manual"})
+    for task_dir in sorted(CONFIG.office_dir.iterdir()):
+        if not task_dir.is_dir() or task_dir.name.startswith("_"):
+            continue
+        for file in sorted(task_dir.glob("*.md")):
+            meta = parse_front_matter(read_text(file))
+            if meta.get("status") != "done" or not meta.get("insight"):
+                continue
+            for date, number in INSIGHT_REF.findall(meta["insight"]):
+                applied.setdefault(date, {}).setdefault(number, []).append(
+                    {"file": f"{task_dir.name}/{file.name}", "role": meta.get("role", file.stem.split("-")[0])})
+    return applied
+
+
+def insights_report(date=None):
+    folder = CONFIG.office_dir / "_insights"
+    files = sorted((f for f in folder.glob("*.md") if INSIGHTS_DATE.match(f.stem)), key=lambda f: f.stem, reverse=True) if folder.is_dir() else []
+    dates = [f.stem for f in files]
+    chosen = next((f for f in files if f.stem == date), None) if date else (files[0] if files else None)
+    if chosen is None:
+        return {"date": None, "dates": dates, "markdown": "", "mtime": None, "applied": {}}
+    return {"date": chosen.stem, "dates": dates, "markdown": read_text(chosen), "mtime": chosen.stat().st_mtime * 1000,
+            "applied": insights_applied().get(chosen.stem, {})}
+
+
 def read_tasks():
     tasks = []
     if not CONFIG.office_dir.is_dir():
@@ -459,9 +575,10 @@ def read_tasks():
 
 
 def task_of(name, role):
-    if role in (None, "orchestrator") or not name.startswith(role + "-"):
+    prefix = prefix_of(name, role) if role not in (None, "orchestrator") else None
+    if prefix is None:
         return None
-    return name[len(role) + 1:]
+    return name[len(prefix) + 1:]
 
 
 def usage_record(session_id, name, role, tokens, effort, source):
@@ -475,6 +592,9 @@ def usage_record(session_id, name, role, tokens, effort, source):
     }
 
 
+ledger_source = {}
+
+
 def load_ledger():
     recorded = {}
     for line in read_text(CONFIG.usage_file).splitlines():
@@ -483,7 +603,100 @@ def load_ledger():
         except json.JSONDecodeError:
             continue
         recorded[record.get("sessionId")] = record.get("weighted")
+        ledger_source[record.get("sessionId")] = record.get("source")
     return recorded
+
+
+USAGE_WINDOW_DAYS = 30
+USAGE_TASKS_SENT = 300
+usage_cache = {"key": None, "data": None}
+
+
+def parse_time(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return None
+
+
+def usage_summary():
+    try:
+        mtime = CONFIG.usage_file.stat().st_mtime
+    except OSError:
+        mtime = None
+    today = datetime.now().astimezone().date()
+    key = (mtime, today)
+    if usage_cache["key"] == key:
+        return usage_cache["data"]
+    latest = {}
+    if mtime is not None:
+        for line in read_text(CONFIG.usage_file).splitlines():
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            latest[record.get("sessionId")] = record
+    days = {}
+    for offset in range(USAGE_WINDOW_DAYS - 1, -1, -1):
+        day = (today - timedelta(days=offset)).isoformat()
+        days[day] = {"date": day, "total": 0, "roles": {}}
+    totals = {"today": 0, "week": 0, "month": 0}
+    tasks, models = {}, {}
+    composition = {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}
+    raw = {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}
+    sessions = 0
+    seen_roles = set()
+    for record in latest.values():
+        when = parse_time(record.get("endedAt") or record.get("startedAt"))
+        if when is None:
+            continue
+        age = (today - when.date()).days
+        if age < 0 or age >= USAGE_WINDOW_DAYS:
+            continue
+        weighted = record.get("weighted") or 0
+        role = record.get("role") or "?"
+        seen_roles.add(role)
+        sessions += 1
+        day = days[when.date().isoformat()]
+        day["total"] += weighted
+        day["roles"][role] = day["roles"].get(role, 0) + weighted
+        totals["month"] += weighted
+        if age <= 6:
+            totals["week"] += weighted
+        if age == 0:
+            totals["today"] += weighted
+        task = tasks.setdefault(record.get("task") or record.get("name") or "?",
+                                {"weighted": 0, "sessions": 0, "roles": {}, "lastAt": None})
+        task["weighted"] += weighted
+        task["sessions"] += 1
+        task["roles"][role] = task["roles"].get(role, 0) + weighted
+        stamp = when.isoformat()
+        task["lastAt"] = max(task["lastAt"] or stamp, stamp)
+        model = record.get("model") or "?"
+        models[model] = models.get(model, 0) + weighted
+        fresh = record.get("input") or 0
+        output = record.get("output") or 0
+        cache_read = record.get("cacheRead") or 0
+        cache_write = record.get("cacheWrite") or 0
+        for name, value in (("input", fresh), ("cacheWrite", cache_write), ("cacheRead", cache_read), ("output", output)):
+            raw[name] += value
+        composition["input"] += fresh
+        composition["output"] += output * OUTPUT_WEIGHT
+        composition["cacheRead"] += cache_read * CACHE_READ_WEIGHT
+        composition["cacheWrite"] += max(0, weighted - fresh - output * OUTPUT_WEIGHT - cache_read * CACHE_READ_WEIGHT)
+    orchestrator = tasks.pop("orchestrator", None)
+    top = sorted(({"task": name, **info} for name, info in tasks.items()), key=lambda t: t["weighted"], reverse=True)
+    data = {
+        "windowDays": USAGE_WINDOW_DAYS, "sessions": sessions, "totals": totals,
+        "days": list(days.values()), "tasks": top[:USAGE_TASKS_SENT], "taskCount": len(tasks),
+        "orchestrator": orchestrator["weighted"] if orchestrator else 0,
+        "models": models, "composition": {k: round(v) for k, v in composition.items()}, "raw": raw,
+        "roles": [*CONFIG.role_keys, "orchestrator", *sorted(seen_roles - set(CONFIG.role_keys) - {"orchestrator"})],
+    }
+    usage_cache["key"], usage_cache["data"] = key, data
+    return data
 
 
 def append_usage(record):
@@ -491,6 +704,7 @@ def append_usage(record):
     with CONFIG.usage_file.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     ledger[record["sessionId"]] = record["weighted"]
+    ledger_source[record["sessionId"]] = record.get("source")
 
 
 def record_finished_usage(sessions, orchestrators):
@@ -504,28 +718,47 @@ def record_finished_usage(sessions, orchestrators):
         append_usage(usage_record(transcript_id, session["name"], session["role"], tokens, session.get("effort"), "live"))
 
 
-def backfill_usage(days):
-    folder = project_dir(None)
-    if not folder.is_dir():
-        return
-    since = time.time() - days * 86400
-    for path in folder.glob("*.jsonl"):
-        try:
-            if path.stat().st_mtime < since or path.stem in ledger:
+MANUAL_ROLE = "manual"
+SWEEP_EVERY_SECONDS = 300
+SWEEP_IDLE_SECONDS = 600
+sweep_seen = {}
+
+
+def project_folders():
+    if not PROJECTS_DIR.is_dir():
+        return []
+    return [folder for folder in PROJECTS_DIR.glob(project_dir(None).name + "*") if folder.is_dir()]
+
+
+def untracked_name(tracker, role, session_id):
+    if role == MANUAL_ROLE:
+        return f"{MANUAL_ROLE} \u00b7 {tracker.ai_title or tracker.agent_name or session_id[:8]}"
+    return tracker.agent_name or role
+
+
+def sweep_usage(days, idle_seconds=0, source="sweep"):
+    now = time.time()
+    since = now - days * 86400
+    for folder in project_folders():
+        for path in folder.glob("*.jsonl"):
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
                 continue
-        except OSError:
-            continue
-        tracker = usage_of(path)
-        if tracker.is_orchestrator():
-            role = "orchestrator"
-        elif tracker.agent_setting in CONFIG.role_keys:
-            role = tracker.agent_setting
-        else:
-            continue
-        tokens = session_tokens(path)
-        name = tracker.agent_name or role
-        if path.stem not in ledger:
-            append_usage(usage_record(path.stem, name, role, tokens, role_effort(role) if role != "orchestrator" else None, "backfill"))
+            if mtime < since or now - mtime < idle_seconds or sweep_seen.get(path) == mtime:
+                continue
+            sweep_seen[path] = mtime
+            session_id = path.stem
+            if session_id in ledger and ledger_source.get(session_id) not in ("backfill", "sweep"):
+                continue
+            tracker = usage_of(path)
+            agent = tracker.agent_setting if tracker.agent_setting != "claude" else None
+            role = "orchestrator" if tracker.is_orchestrator() else (canonical_role(agent) if agent else MANUAL_ROLE)
+            tokens = session_tokens(path)
+            if not tokens["weighted"] or ledger.get(session_id) == tokens["weighted"]:
+                continue
+            effort = role_effort(role) if role not in ("orchestrator", MANUAL_ROLE) else None
+            append_usage(usage_record(session_id, untracked_name(tracker, role, session_id), role, tokens, effort, source))
 
 
 def append_event(event):
@@ -596,7 +829,8 @@ def update_activity(sessions, now):
 def poller():
     first_run = True
     if CONFIG.tokens:
-        backfill_usage(CONFIG.usage_backfill_days)
+        sweep_usage(CONFIG.usage_backfill_days, 0, "backfill")
+    last_sweep = time.time()
     while True:
         snapshot = read_sessions()
         tasks = read_tasks()
@@ -612,6 +846,9 @@ def poller():
             current["tasks"] = tasks
             current["events"] = load_events()
             current["updatedAt"] = time.time() * 1000
+        if CONFIG.tokens and time.time() - last_sweep >= SWEEP_EVERY_SECONDS:
+            last_sweep = time.time()
+            sweep_usage(CONFIG.usage_backfill_days, SWEEP_IDLE_SECONDS)
         active = any(is_active(s) for s in current["sessions"])
         time.sleep(ACTIVE_POLL_SECONDS if active else IDLE_POLL_SECONDS)
 
@@ -795,6 +1032,10 @@ class Handler(BaseHTTPRequestHandler):
             if CONFIG.plan_usage:
                 payload["planUsage"] = plan_usage.snapshot()
             self.send_json(payload)
+        elif url.path == "/api/usage":
+            self.send_json(usage_summary())
+        elif url.path == "/api/insights":
+            self.send_json(insights_report(query.get("date", [None])[0]))
         elif url.path == "/api/roles":
             self.send_json(read_roles())
         elif url.path == "/api/skill":

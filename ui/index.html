@@ -90,6 +90,21 @@ main {
   background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px;
 }
 @media (max-width: 900px) { .stage { height: auto; aspect-ratio: 3 / 4; min-height: 480px; } }
+@media (min-width: 901px) {
+  body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  body > header, body > .plan-usage { flex: none; }
+  #view-office { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  #view-office .stage { height: auto; min-height: 0; }
+  #view-office aside { position: static; max-height: none; min-height: 0; }
+  #view-tokens { flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  #view-tokens .usage-layout { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #view-tokens .usage { min-height: 0; }
+  #view-tokens .kpis, #view-tokens .usage > .card, #view-tokens .usage-note { flex: none; }
+  #view-tokens .chart { height: clamp(100px, 22vh, 230px); }
+  #view-tokens .usage-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  #view-tokens .usage-grid .card { min-height: 0; overflow-y: auto; }
+  #view-tokens .insights-side { position: static; max-height: none; min-height: 0; }
+}
 .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wire { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 6; fill: none; }
 .wire.live { stroke: var(--working); stroke-opacity: .55; animation: flow 1.2s linear infinite; }
@@ -98,7 +113,7 @@ main {
 
 .desk {
   position: absolute; transform: translate(-50%, -50%); width: 172px;
-  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center;
   cursor: grab; user-select: none; touch-action: none; z-index: 2;
 }
 .desk.dragging { cursor: grabbing; z-index: 6; }
@@ -112,6 +127,7 @@ main {
   border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 15px;
   color: var(--muted); transition: border-color .3s, color .3s, transform .3s;
 }
+.desk .avatar { margin-bottom: 5px; }
 .desk .avatar::after {
   content: ""; position: absolute; left: 50%; bottom: -9px; width: 36px; height: 5px; transform: translateX(-50%);
   border-radius: 3px; background: var(--line);
@@ -119,7 +135,7 @@ main {
 .desk .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .desk .avatar.emoji { font-size: 26px; }
 .desk .name { font-weight: 600; font-size: 13px; }
-.desk .sub { color: var(--muted); font-size: 11px; min-height: 15px; }
+.desk .sub { color: var(--muted); font-size: 11px; min-height: 13px; line-height: 1.25; }
 .desk.working .avatar { border-color: var(--working); color: var(--working); animation: bob 1.4s ease-in-out infinite; }
 .desk.blocked .avatar { border-color: var(--blocked); color: var(--blocked); animation: alert 1s ease-in-out infinite; }
 .desk.done .avatar { border-color: var(--done); color: var(--done); }
@@ -132,6 +148,19 @@ main {
 .desk.working .typing { display: flex; }
 .bubble { display: none; position: absolute; top: -14px; right: -16px; background: var(--blocked); color: #1f1d1a; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
 .desk.blocked .bubble { display: block; }
+
+.boxes { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: 200px; display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; }
+.boxes:empty { display: none; }
+.statusbox { pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; font-size: 11px; text-align: left; box-shadow: var(--shadow); animation: pop .35s ease-out; }
+.statusbox .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+.statusbox .who b { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--working); animation: blink 1s infinite; }
+.statusbox .text { color: var(--ink); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.statusbox.waiting { border-color: var(--blocked); }
+.statusbox.waiting .who { color: var(--blocked); font-weight: 600; }
+.statusbox.waiting .who b { background: var(--blocked); }
+.statusbox .options { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.statusbox .options button { font: inherit; font-size: 11px; text-align: left; padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statusbox .options button:hover { border-color: var(--blocked); }
 
 .chips { display: flex; flex-direction: column; gap: 3px; width: 100%; }
 .chip {
@@ -153,7 +182,7 @@ main {
 .badge.effort-high, .badge.effort-xhigh, .badge.effort-max { color: var(--blocked); }
 .chip.done .tok { color: var(--done); }
 .chip .tok { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
-.desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 15px; }
+.desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 13px; line-height: 1.25; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
 .boss .avatar { width: 68px; height: 68px; border-radius: 50%; font-size: 18px; border-color: var(--accent); color: var(--accent); background: var(--surface); }
@@ -225,12 +254,129 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
 .skill span { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
 .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--c); }
+#scene-art { display: none; inset: 2%; width: 96%; height: 96%; }
+body:not([data-scene="office"]) #scene-art { display: block; }
+#scene-art .outline { fill: none; stroke: rgba(255, 170, 200, .55); stroke-width: .3; stroke-linejoin: round; }
+#scene-art .cerebellum { fill: rgba(190, 150, 255, .12); stroke: rgba(190, 150, 255, .5); stroke-width: .3; }
+#scene-art .lobe.frontal { fill: rgba(255, 143, 177, .12); }
+#scene-art .lobe.parietal { fill: rgba(255, 211, 122, .1); }
+#scene-art .lobe.occipital { fill: rgba(122, 208, 255, .1); }
+#scene-art .lobe.temporal { fill: rgba(156, 240, 180, .09); }
+#scene-art .fold { fill: none; stroke: rgba(255, 190, 215, .28); stroke-width: .22; stroke-linecap: round; }
+#scene-art .sulcus { fill: none; stroke: rgba(255, 190, 215, .5); stroke-width: .35; stroke-linecap: round; }
+body:not([data-scene="office"]) .stage, body:not([data-scene="office"]) .usage, body:not([data-scene="office"]) .insights-side { color: var(--ink); }
+body:not([data-scene="office"]) .usage { border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.desk .region { display: none; font-size: 10px; font-style: italic; color: var(--muted); }
+body:not([data-scene="office"]) .desk .region { display: block; }
+body[data-scene="brain"] .stage, body[data-scene="brain"] .usage, body[data-scene="brain"] .insights-side {
+  --ink: #efe9fb; --muted: #b3a9c9; --surface: #1d1530; --surface-2: #2a2040; --line: #4a3a6b; --wire: #6b4fa0;
+  background: radial-gradient(ellipse at center, #2b1f40 0%, #120d1c 72%); border-color: #3d2b5c;
+}
+body[data-scene="space"] .stage, body[data-scene="space"] .usage, body[data-scene="space"] .insights-side {
+  --ink: #e8f0ff; --muted: #9db3d9; --surface: #121a33; --surface-2: #1b2547; --line: #2f3f73; --wire: #3f5fa8;
+  background: radial-gradient(ellipse at center, #16224d 0%, #070b1a 75%); border-color: #26356b;
+}
+body[data-scene="rpg"] .stage, body[data-scene="rpg"] .usage, body[data-scene="rpg"] .insights-side {
+  --ink: #f1e6cc; --muted: #bda77d; --surface: #2a2115; --surface-2: #3a2e1d; --line: #6b5532; --wire: #c9a35f;
+  background: radial-gradient(ellipse at center, #33291a 0%, #17110a 80%); border-color: #6b5532;
+}
+body[data-scene="kitchen"] .stage, body[data-scene="kitchen"] .usage, body[data-scene="kitchen"] .insights-side {
+  --ink: #f5e8d6; --muted: #c2a68a; --surface: #2b1f17; --surface-2: #3b2c20; --line: #6e5237; --wire: #e0805a;
+  background: radial-gradient(ellipse at center, #34261b 0%, #150f0a 80%); border-color: #6e5237;
+}
+body[data-scene="heist"] .stage, body[data-scene="heist"] .usage, body[data-scene="heist"] .insights-side {
+  --ink: #e3efff; --muted: #9cb6d6; --surface: #0f2e52; --surface-2: #16407a; --line: #2c5c99; --wire: #5aa0e6;
+  background: radial-gradient(ellipse at center, #123a68 0%, #08203c 80%); border-color: #2c5c99;
+}
+body[data-scene="noir"] .stage, body[data-scene="noir"] .usage, body[data-scene="noir"] .insights-side {
+  --ink: #ece5d3; --muted: #aaa089; --surface: #1b1914; --surface-2: #26231c; --line: #3d382c; --wire: #8a7a55;
+  background: radial-gradient(ellipse at center, #1f1c17 0%, #0a0908 80%); border-color: #3d382c;
+}
+body[data-scene="myth"] .stage, body[data-scene="myth"] .usage, body[data-scene="myth"] .insights-side {
+  --ink: #ece9fa; --muted: #aaa5c7; --surface: #1d1b33; --surface-2: #2a2747; --line: #4b4678; --wire: #a894ea;
+  background: radial-gradient(ellipse at center, #26234a 0%, #0e0d1f 80%); border-color: #4b4678;
+}
+body[data-scene="brain"] .desk .avatar, body[data-scene="space"] .desk .avatar { border-radius: 50%; box-shadow: 0 0 14px color-mix(in srgb, var(--line) 80%, transparent); }
+body[data-scene="brain"] .desk .avatar::after, body[data-scene="space"] .desk .avatar::after { display: none; }
+body[data-scene="brain"] .desk.working .avatar, body[data-scene="space"] .desk.working .avatar { animation: neuron 1.2s ease-in-out infinite; }
+body[data-scene="brain"] .desk.blocked .avatar, body[data-scene="space"] .desk.blocked .avatar { animation: pain .9s ease-in-out infinite; }
+body[data-scene="brain"] .desk.done .avatar, body[data-scene="space"] .desk.done .avatar { box-shadow: 0 0 12px color-mix(in srgb, var(--done) 60%, transparent); }
+body:not([data-scene="office"]) .wire { stroke: var(--wire); stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; }
+body:not([data-scene="office"]) .wire.live { stroke: var(--working); stroke-opacity: .95; stroke-width: 2.5; filter: drop-shadow(0 0 4px var(--working)); }
+body:not([data-scene="office"]) .wire.wait { stroke: #ff6b6b; stroke-opacity: .95; filter: drop-shadow(0 0 4px #ff6b6b); }
+@keyframes neuron { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--working) 40%, transparent); } 50% { box-shadow: 0 0 26px 4px color-mix(in srgb, var(--working) 75%, transparent); } }
+@keyframes pain { 0%, 100% { box-shadow: 0 0 8px rgba(255, 107, 107, .4); } 50% { box-shadow: 0 0 28px 5px rgba(255, 107, 107, .85); } }
+[hidden] { display: none !important; }
+header .brand { display: flex; align-items: baseline; gap: 18px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.tabs button.active { background: var(--surface); color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.usage-main { display: block; }
+.usage-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.insights-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 16px; max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 1100px) { .usage-layout { grid-template-columns: 1fr; } .insights-side { position: static; max-height: none; } }
+.ins-profile { display: flex; gap: 12px; align-items: center; }
+.ins-avatar { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; border: 1px solid var(--line); background: var(--surface-2); flex: none; }
+.ins-profile b { display: block; font-size: 14px; }
+.ins-profile span { display: block; font-size: 12px; color: var(--muted); }
+.ins-role { font-size: 12px; color: var(--muted); margin: 0; }
+.ins-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.ins-meta.stale .ins-age { color: var(--blocked); font-weight: 600; }
+.ins-meta select { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font: inherit; font-size: 12px; }
+.ins-list { display: flex; flex-direction: column; gap: 8px; }
+.ins-item { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.ins-item summary { cursor: pointer; list-style: none; padding: 8px 10px; display: flex; gap: 8px; align-items: flex-start; font-size: 13px; font-weight: 600; }
+.ins-item summary::-webkit-details-marker { display: none; }
+.ins-num { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; display: grid; place-items: center; margin-top: 1px; }
+.ins-item.applied { border-color: var(--accent); }
+.ins-check { flex: none; margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ins-saving { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.ins-body { padding: 0 10px 10px 38px; font-size: 12px; display: grid; gap: 6px; }
+.ins-body dt { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+.ins-body dd { margin: 0; }
+.ins-foot code { font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--ink); }
+.usage { display: flex; flex-direction: column; gap: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
+.kpi span { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+.kpi b { display: block; margin-top: 4px; font-size: 28px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.kpi small { color: var(--muted); font-size: 12px; }
+.usage-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+@media (max-width: 900px) { .usage-grid, .kpis { grid-template-columns: 1fr; } }
+.card h2.spaced { margin-top: 22px; }
+.chart { position: relative; height: 230px; margin-left: 46px; }
+.chart .gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.chart .gridline span { position: absolute; left: -46px; top: -8px; width: 40px; text-align: right; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .bars { position: absolute; inset: 0; display: flex; align-items: stretch; gap: 3px; }
+.chart .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column-reverse; }
+.chart .col:hover { filter: brightness(1.15); }
+.chart .seg { flex: none; min-height: 1px; }
+.chart .seg:last-child { border-radius: 3px 3px 0 0; }
+.xaxis { display: flex; gap: 3px; margin: 6px 0 0 46px; }
+.xaxis span { flex: 1 1 0; min-width: 0; font-size: 10px; color: var(--muted); text-align: center; white-space: nowrap; overflow: visible; }
+.legend.roles { margin-top: 12px; }
+.row { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) auto; align-items: center; gap: 10px; padding: 5px 0; font-size: 12px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .val { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; white-space: nowrap; }
+.segbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--surface-2); }
+.segbar i { display: block; height: 100%; }
+.compose-legend { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; }
+.compose-legend div { display: flex; align-items: center; gap: 8px; }
+.compose-legend b { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.compose-legend span { flex: 1; }
+.compose-legend em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.task-filter { display: flex; gap: 8px; margin-bottom: 8px; }
+.task-filter select, .task-filter input { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12px; min-width: 0; }
+.task-filter select { flex: 0 1 45%; }
+.task-filter input { flex: 1 1 0; }
+.usage-note, .usage-empty { color: var(--muted); font-size: 12px; margin: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body>
+<body data-scene="office">
 <header class="top">
-  <h1 id="title"></h1>
+  <div class="brand"><h1 id="title"></h1><nav class="tabs"><button type="button" data-tab="office"></button><button type="button" data-tab="tokens"></button></nav></div>
   <div class="work-timer" id="work-timer"><span></span><b></b></div>
   <div class="tools">
     <select id="formation"></select>
@@ -240,8 +386,9 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
   </div>
   <div class="plan-usage" id="plan-usage"></div>
 </header>
-<main>
+<main id="view-office">
   <section class="stage" id="stage">
+    <svg id="scene-art" viewBox="0 0 100 62" aria-hidden="true"></svg>
     <svg id="wires"></svg>
   </section>
   <aside>
@@ -264,6 +411,26 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
     </div>
   </aside>
 </main>
+<main id="view-tokens" class="usage-main" hidden>
+  <div class="usage-layout">
+  <div class="usage">
+    <div class="kpis" id="usage-kpis"></div>
+    <div class="card"><h2 data-i18n="usagePerDay"></h2><div id="usage-chart"></div><div class="legend" id="usage-legend"></div></div>
+    <div class="usage-grid">
+      <div class="card"><h2 data-i18n="usageTopTasks"></h2><div class="task-filter"><select id="task-role"></select><input id="task-query" type="search"></div><div id="usage-tasks"></div></div>
+      <div class="card"><h2 data-i18n="usageComposition"></h2><div id="usage-composition"></div><h2 class="spaced" data-i18n="usageByModel"></h2><div id="usage-models"></div></div>
+    </div>
+    <p class="usage-note" id="usage-note"></p>
+  </div>
+  <aside class="insights-side" id="insights">
+    <div class="ins-profile"><img class="ins-avatar" id="ins-avatar" alt=""><div><b id="ins-name"></b><span id="ins-title"></span></div></div>
+    <p class="ins-role" data-i18n="insightsRole"></p>
+    <div class="ins-meta" id="ins-meta"></div>
+    <div class="ins-list" id="ins-list"></div>
+    <p class="usage-note ins-foot" id="ins-foot"></p>
+  </aside>
+  </div>
+</main>
 <dialog id="role-info">
   <header><strong id="role-info-title"></strong><button id="role-info-close" data-i18n="close"></button></header>
   <div class="role-body" id="role-info-body"></div>
@@ -279,7 +446,16 @@ const STRINGS = {
     agoPre: "", agoPost: " ago", search: "Search", searchPlaceholder: "Search…", timerWorking: "agents working for", timerIdle: "idle, resets soon", timerInactive: "inactive",
     working: "working", blocked: "waiting for you", done: "done", idle: "idle",
     connecting: "connecting…", updated: "updated", offline: "server offline (run: office start)",
-    formations: "formations…", avatars: "avatars", formationTitle: "Arrange the desks", themeTitle: "Avatar theme",
+    formations: "formations…", avatars: "avatars", theme: "Theme",
+    tabOffice: "Office", tabTokens: "Tokens", usageToday: "Today", usage7: "7 days", usage30: "30 days",
+    usagePerDay: "Tokens per day (by role)", usageTopTasks: "Most expensive tasks", usageByModel: "By model",
+    usageComposition: "What the cost is made of", usageEmpty: "No finished sessions in the last 30 days.",
+    insightsRole: "Reads the token ledger every week and proposes setup and workflow improvements. It only suggests; nothing is applied on its own.", insightsEmpty: "No report yet.", insightsNone: "This report has no suggestions.", insightsApplied: "applied", insightsRun: "Run in a session:",
+    insightsAge: (days) => days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`, insightsStale: "outdated, run it again", insightsReport: "Report of",
+    insightsFields: { evidence: "Evidence", hypothesis: "Hypothesis", refute: "What would refute it", change: "Proposed change", saving: "Estimated saving" },
+    usageFilterRole: "all roles", usageFilterSearch: "search task…", usageNoMatch: "No task matches the filter.",
+    usageNote: "Weighted tokens: input ×1, cache write ×1.25–2, cache read ×0.1, output ×5. Finished sessions of the last 30 days, grouped by end date.",
+    usageSessions: (n) => `${n} session(s)`, usageOrchestratorTask: "orchestrator (no task)", usageTaskCount: (shown, total) => `top ${shown} of ${total}`, formationTitle: "Arrange the desks", themeTitle: "Scene and avatars",
     dispatched: "Dispatched", handoff: "Handoff", archived: "Archived", opened: "Opened", cleaned: "Cleaned",
     cleanSessions: "clean sessions", cleaning: "cleaning…", cleanConfirm: (n) => `remove ${n}?`,
     cleanTitle: (n) => `remove ${n} stopped/done session(s) from claude agents; active ones stay`, cleanNone: "no stopped sessions to clean",
@@ -305,7 +481,16 @@ const STRINGS = {
     agoPre: "Há ", agoPost: "", search: "Buscar", searchPlaceholder: "Buscar…", timerWorking: "agentes trabalhando há", timerIdle: "ocioso, zera em breve", timerInactive: "inatividade",
     working: "trabalhando", blocked: "esperando você", done: "concluído", idle: "parado",
     connecting: "conectando…", updated: "atualizado", offline: "servidor fora do ar (rode: office start)",
-    formations: "formações…", avatars: "avatares", formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
+    formations: "formações…", avatars: "avatares", theme: "Tema",
+    tabOffice: "Escritório", tabTokens: "Tokens", usageToday: "Hoje", usage7: "7 dias", usage30: "30 dias",
+    usagePerDay: "Tokens por dia (por papel)", usageTopTasks: "Tarefas mais caras", usageByModel: "Por modelo",
+    usageComposition: "Do que o custo é feito", usageEmpty: "Nenhuma sessão encerrada nos últimos 30 dias.",
+    insightsRole: "Lê o ledger de tokens toda semana e propõe melhorias no setup e nos fluxos. Só sugere: nada é aplicado sozinho.", insightsEmpty: "Nenhum relatório ainda.", insightsNone: "Este relatório não tem sugestões.", insightsApplied: "aplicada", insightsRun: "Rode numa sessão:",
+    insightsAge: (days) => days === 0 ? "hoje" : days === 1 ? "há 1 dia" : `há ${days} dias`, insightsStale: "desatualizado, rode de novo", insightsReport: "Relatório de",
+    insightsFields: { evidence: "Evidência", hypothesis: "Hipótese", refute: "O que refutaria", change: "Mudança proposta", saving: "Economia estimada" },
+    usageFilterRole: "todos os papéis", usageFilterSearch: "buscar tarefa…", usageNoMatch: "Nenhuma tarefa corresponde ao filtro.",
+    usageNote: "Tokens ponderados: input ×1, escrita de cache ×1,25–2, leitura de cache ×0,1, output ×5. Sessões encerradas dos últimos 30 dias, agrupadas pela data de término.",
+    usageSessions: (n) => `${n} sessão(ões)`, usageOrchestratorTask: "orquestrador (sem tarefa)", usageTaskCount: (shown, total) => `top ${shown} de ${total}`, formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
     dispatched: "Despachou", handoff: "Handoff", archived: "Arquivou", opened: "Abriu", cleaned: "Limpou",
     cleanSessions: "limpar sessões", cleaning: "limpando…", cleanConfirm: (n) => `remover ${n}?`,
     cleanTitle: (n) => `remove ${n} sessão(ões) paradas/concluídas do claude agents; as ativas ficam`, cleanNone: "nenhuma sessão parada para limpar",
@@ -329,7 +514,7 @@ const STRINGS = {
 };
 
 const THEMES = {
-  classic: { en: "classic", "pt-BR": "clássico" },
+  classic: { en: "office", "pt-BR": "escritório" },
   rpg: { en: "RPG", "pt-BR": "RPG" },
   pixel: { en: "pixel art", "pt-BR": "pixel art" },
   space: { en: "spaceship", "pt-BR": "nave espacial" },
@@ -337,33 +522,38 @@ const THEMES = {
   heist: { en: "heist", "pt-BR": "assalto" },
   noir: { en: "noir", "pt-BR": "noir" },
   myth: { en: "mythology", "pt-BR": "mitologia" },
+  brain: { en: "brain", "pt-BR": "cérebro" },
 };
 
 const ARCHETYPE_TITLES = {
   rpg: {
-    en: { leader: "Guild Queen", planner: "Mage", investigator: "Ranger", builder: "Dwarf Smith", tester: "Paladin", auditor: "Inquisitor", explorer: "Rogue", scribe: "Scribe", judge: "High Priest", sage: "Elder Druid" },
-    "pt-BR": { leader: "Rainha da Guilda", planner: "Maga", investigator: "Patrulheira", builder: "Anão Ferreiro", tester: "Paladina", auditor: "Inquisidora", explorer: "Ladino", scribe: "Escriba", judge: "Sumo-Sacerdote", sage: "Druida Anciã" },
+    en: { leader: "Guild Queen", planner: "Mage", investigator: "Ranger", builder: "Dwarf Smith", tester: "Paladin", auditor: "Inquisitor", explorer: "Rogue", scribe: "Scribe", judge: "High Priest", sage: "Elder Druid", analyst: "Royal Treasurer" },
+    "pt-BR": { leader: "Rainha da Guilda", planner: "Maga", investigator: "Patrulheira", builder: "Anão Ferreiro", tester: "Paladina", auditor: "Inquisidora", explorer: "Ladino", scribe: "Escriba", judge: "Sumo-Sacerdote", sage: "Druida Anciã", analyst: "Tesoureira Real" },
   },
   space: {
-    en: { leader: "Captain", planner: "Science Officer", investigator: "Sensors Officer", builder: "Engineer", tester: "Security Officer", auditor: "Compliance Officer", explorer: "Test Pilot", scribe: "Comms Officer", judge: "Admiral", sage: "Ship AI" },
-    "pt-BR": { leader: "Capitã", planner: "Cientista", investigator: "Oficial de Sensores", builder: "Engenheiro", tester: "Oficial de Segurança", auditor: "Oficial de Conformidade", explorer: "Piloto de Testes", scribe: "Oficial de Comunicações", judge: "Almirante", sage: "IA da Nave" },
+    en: { leader: "Captain", planner: "Science Officer", investigator: "Sensors Officer", builder: "Engineer", tester: "Security Officer", auditor: "Compliance Officer", explorer: "Test Pilot", scribe: "Comms Officer", judge: "Admiral", sage: "Ship AI", analyst: "Telemetry Officer" },
+    "pt-BR": { leader: "Capitã", planner: "Cientista", investigator: "Oficial de Sensores", builder: "Engenheiro", tester: "Oficial de Segurança", auditor: "Oficial de Conformidade", explorer: "Piloto de Testes", scribe: "Oficial de Comunicações", judge: "Almirante", sage: "IA da Nave", analyst: "Oficial de Telemetria" },
   },
   kitchen: {
-    en: { leader: "Executive Chef", planner: "Menu Designer", investigator: "Taster", builder: "Line Cook", tester: "Pastry Chef", auditor: "Health Inspector", explorer: "Waiter", scribe: "Expediter", judge: "Food Critic", sage: "Recipe-Book Grandma" },
-    "pt-BR": { leader: "Chef Executiva", planner: "Criadora do Cardápio", investigator: "Provadora", builder: "Cozinheiro de Linha", tester: "Confeiteira", auditor: "Vigilância Sanitária", explorer: "Garçom", scribe: "Expedição", judge: "Crítico Gastronômico", sage: "Vó do Caderno de Receitas" },
+    en: { leader: "Executive Chef", planner: "Menu Designer", investigator: "Taster", builder: "Line Cook", tester: "Pastry Chef", auditor: "Health Inspector", explorer: "Waiter", scribe: "Expediter", judge: "Food Critic", sage: "Recipe-Book Grandma", analyst: "Pantry Accountant" },
+    "pt-BR": { leader: "Chef Executiva", planner: "Criadora do Cardápio", investigator: "Provadora", builder: "Cozinheiro de Linha", tester: "Confeiteira", auditor: "Vigilância Sanitária", explorer: "Garçom", scribe: "Expedição", judge: "Crítico Gastronômico", sage: "Vó do Caderno de Receitas", analyst: "Contadora da Despensa" },
   },
   heist: {
-    en: { leader: "Mastermind", planner: "Vault Planner", investigator: "Hacker", builder: "Safecracker", tester: "Alarm Specialist", auditor: "Inside Woman", explorer: "Getaway Driver", scribe: "Forger", judge: "The Boss", sage: "The Veteran" },
-    "pt-BR": { leader: "Mentora do Plano", planner: "Planta do Cofre", investigator: "Hacker", builder: "Arrombador", tester: "Especialista em Alarmes", auditor: "Infiltrada", explorer: "Motorista de Fuga", scribe: "Falsificadora", judge: "Chefão", sage: "Veterana" },
+    en: { leader: "Mastermind", planner: "Vault Planner", investigator: "Hacker", builder: "Safecracker", tester: "Alarm Specialist", auditor: "Inside Woman", explorer: "Getaway Driver", scribe: "Forger", judge: "The Boss", sage: "The Veteran", analyst: "The Accountant" },
+    "pt-BR": { leader: "Mentora do Plano", planner: "Planta do Cofre", investigator: "Hacker", builder: "Arrombador", tester: "Especialista em Alarmes", auditor: "Infiltrada", explorer: "Motorista de Fuga", scribe: "Falsificadora", judge: "Chefão", sage: "Veterana", analyst: "A Contadora" },
   },
   noir: {
-    en: { leader: "Chief", planner: "Strategist", investigator: "Detective", builder: "Forensic Expert", tester: "Beat Cop", auditor: "Internal Affairs", explorer: "Informant", scribe: "Reporter", judge: "Judge", sage: "Archivist" },
-    "pt-BR": { leader: "Delegada", planner: "Estrategista", investigator: "Detetive", builder: "Perito Forense", tester: "Policial de Ronda", auditor: "Corregedoria", explorer: "Informante", scribe: "Repórter", judge: "Juiz", sage: "Arquivista" },
+    en: { leader: "Chief", planner: "Strategist", investigator: "Detective", builder: "Forensic Expert", tester: "Beat Cop", auditor: "Internal Affairs", explorer: "Informant", scribe: "Reporter", judge: "Judge", sage: "Archivist", analyst: "Bookkeeper" },
+    "pt-BR": { leader: "Delegada", planner: "Estrategista", investigator: "Detetive", builder: "Perito Forense", tester: "Policial de Ronda", auditor: "Corregedoria", explorer: "Informante", scribe: "Repórter", judge: "Juiz", sage: "Arquivista", analyst: "Guarda-livros" },
   },
   myth: {
-    en: { leader: "Hera", planner: "Athena", investigator: "Artemis", builder: "Hephaestus", tester: "Amazon", auditor: "Argus, the hundred-eyed", explorer: "Theseus", scribe: "Iris, the messenger", judge: "Minos, the judge", sage: "Mnemosyne" },
-    "pt-BR": { leader: "Hera", planner: "Atena", investigator: "Ártemis", builder: "Hefesto", tester: "Amazona", auditor: "Argos, a de cem olhos", explorer: "Teseu", scribe: "Íris, a mensageira", judge: "Minos, o juiz", sage: "Mnemósine" },
+    en: { leader: "Hera", planner: "Athena", investigator: "Artemis", builder: "Hephaestus", tester: "Amazon", auditor: "Argus, the hundred-eyed", explorer: "Theseus", scribe: "Iris, the messenger", judge: "Minos, the judge", sage: "Mnemosyne", analyst: "Plutus" },
+    "pt-BR": { leader: "Hera", planner: "Atena", investigator: "Ártemis", builder: "Hefesto", tester: "Amazona", auditor: "Argos, a de cem olhos", explorer: "Teseu", scribe: "Íris, a mensageira", judge: "Minos, o juiz", sage: "Mnemósine", analyst: "Pluto" },
   },
+};
+ARCHETYPE_TITLES.brain = {
+  en: { leader: "Thalamus", planner: "Prefrontal neuron", investigator: "Visual neuron", builder: "Motor neuron", tester: "Sensory neuron", auditor: "Error-detecting neuron", explorer: "Temporal neuron", scribe: "Cerebellar neuron", judge: "Orbitofrontal neuron", sage: "Hippocampal neuron", analyst: "Reward circuit" },
+  "pt-BR": { leader: "Tálamo", planner: "Neurônio pré-frontal", investigator: "Neurônio visual", builder: "Neurônio motor", tester: "Neurônio sensorial", auditor: "Neurônio detector de erros", explorer: "Neurônio temporal", scribe: "Neurônio cerebelar", judge: "Neurônio orbitofrontal", sage: "Neurônio do hipocampo", analyst: "Circuito de recompensa" },
 };
 ARCHETYPE_TITLES.pixel = ARCHETYPE_TITLES.rpg;
 
@@ -378,6 +568,7 @@ const FORMATION_NAMES = {
   arena: { en: "Bleachers", "pt-BR": "Arquibancada" },
   spiral: { en: "Spiral", "pt-BR": "Espiral" },
   heart: { en: "Heart", "pt-BR": "Coração" },
+  scene: { en: "Scene regions", "pt-BR": "Regiões do cenário" },
 };
 
 let CONFIG = { language: "en", theme: "rpg", roles: [], orchestrator: {} };
@@ -411,6 +602,11 @@ function el(tag, cls, text) {
 }
 
 const THEME_KEY = "agent-office-avatar-theme";
+
+function loadAvatarTheme() {
+  const fallback = THEMES[CONFIG.theme] ? CONFIG.theme : "rpg";
+  try { const saved = localStorage.getItem(THEME_KEY); return THEMES[saved] ? saved : fallback; } catch { return fallback; }
+}
 let avatarTheme = "rpg";
 const avatarImgs = {};
 
@@ -425,11 +621,39 @@ function avatarTitle(key) {
   return (titles && archetype && (titles[CONFIG.language] || titles.en)[archetype]) || "";
 }
 
+const THEME_NAMES = {
+  rpg: { leader: "Rainha Pauta", planner: "Merlinda", investigator: "Robina Pista", builder: "Thorin Martelada", tester: "Sir Assertino", auditor: "Torquemada Lint", explorer: "Sorrateiro Clic", scribe: "Frei Commit", judge: "Sumo Veredito", sage: "Druida Memória", analyst: "Tesoureira Moedinha" },
+  space: { leader: "Capitã Pauta", planner: "Dra. Órbita", investigator: "Ten. Radar", builder: "Eng. Warp", tester: "Cabo Escudo", auditor: "Cmdt. Protocolo", explorer: "Piloto Beta", scribe: "Of. Sinal", judge: "Almirante Merge", sage: "IA Memória-9", analyst: "Eng. Telemetria" },
+  kitchen: { leader: "Chef Pauta", planner: "Cardápia", investigator: "Prova Real", builder: "Zé Fritura", tester: "Confeiteira Assert", auditor: "Vigilante Sanitária", explorer: "Garçom Clic", scribe: "Expedito Commit", judge: "Crítico Gourmet", sage: "Vó Receita", analyst: "Dona Despensa" },
+  heist: { leader: "Mentora Pauta", planner: "Planta Baixa", investigator: "Zero Cool", builder: "Arrombador Zé", tester: "Alarma Silenciosa", auditor: "Infiltrada Lint", explorer: "Fuga Veloz", scribe: "Falsário Commit", judge: "O Chefão", sage: "Veterano Memória", analyst: "Contador Cofre" },
+  noir: { leader: "Delegada Pauta", planner: "Estrategista Névoa", investigator: "Detetive Pista", builder: "Perito Zé", tester: "Guarda Assert", auditor: "Corregedora Lint", explorer: "Informante Clic", scribe: "Repórter Commit", judge: "Juiz Veredito", sage: "Arquivista Memória", analyst: "Guarda-livros Névoa" },
+  myth: { leader: "Hera", planner: "Atena", investigator: "Ártemis", builder: "Hefesto", tester: "Amazona Assertina", auditor: "Argos", explorer: "Teseu", scribe: "Íris", judge: "Minos", sage: "Pítia", analyst: "Pluto" },
+  brain: { leader: "Tálamo Pauta", planner: "Pré-Frontina", investigator: "Visualina", builder: "Motoro", tester: "Sensória", auditor: "Cinguladon", explorer: "Temporal", scribe: "Cerebelo Commit", judge: "Orbito", sage: "Hipocampo", analyst: "Dopamina" },
+};
+
+function labelFor(key) {
+  const meta = deskMeta[key];
+  const persona = (THEME_NAMES[avatarTheme] || {})[meta.avatar];
+  if (!persona) return meta.label;
+  const separator = meta.label.indexOf(" · ");
+  return separator === -1 ? persona : persona + meta.label.slice(separator);
+}
+
+function applyDeskLabels() {
+  [["orchestrator", boss], ...roles.map((role) => [role, desks[role]])].forEach(([key, desk]) => {
+    const label = labelFor(key);
+    desk.querySelector(".name").textContent = label;
+    desk.querySelector(".skills-btn").title = t("skillsOf") + " " + label;
+  });
+}
+
 function applyAvatarTheme() {
   Object.entries(avatarImgs).forEach(([key, img]) => {
     img.src = avatarSrc(key);
     img.title = avatarTitle(key);
   });
+  if (boss) applyDeskLabels();
+  renderInsightsProfile();
 }
 
 function buildDesk(key, isBoss) {
@@ -452,18 +676,19 @@ function buildDesk(key, isBoss) {
   typing.append(el("i"), el("i"), el("i"));
   const skillsBtn = el("button", "skills-btn", t("skills"));
   skillsBtn.type = "button";
-  skillsBtn.title = t("skillsOf") + " " + meta.label;
+  skillsBtn.title = t("skillsOf") + " " + labelFor(key);
   skillsBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-  skillsBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openRoleInfo(key, meta.label); });
+  skillsBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openRoleInfo(key, labelFor(key)); });
   avatar.append(typing, el("div", "bubble", "!"));
-  desk.append(skillsBtn, avatar, el("div", "name", meta.label), el("div", "sub"), el("div", "tokens"));
-  if (!isBoss) desk.append(el("div", "chips"));
+  desk.append(skillsBtn, avatar, el("div", "name", labelFor(key)), el("div", "region"), el("div", "sub"), el("div", "tokens"));
+  if (!isBoss) desk.append(el("div", "chips"), el("div", "boxes"));
   makeDraggable(desk, key);
   stage.append(desk);
   return desk;
 }
 
 const CLICK_THRESHOLD = 5;
+const DESK_W = 172, DESK_H = 130;
 const ERROR_MS = 5000;
 const targets = {};
 const deskErrors = {};
@@ -480,12 +705,16 @@ function showDeskError(role, text) {
   setTimeout(() => renderDesks(lastSessions), ERROR_MS + 50);
 }
 
-async function openDesk(role) {
+function openDesk(role) {
   const target = targets[role];
-  if (!target || openingRole === role) return;
+  if (target) openSession(role, target.id);
+}
+
+async function openSession(role, sessionId) {
+  if (openingRole === role) return;
   openingRole = role;
   try {
-    const res = await fetch("/api/open?session=" + encodeURIComponent(target.id), { method: "POST", headers: { "X-Office": "1" } });
+    const res = await fetch("/api/open?session=" + encodeURIComponent(sessionId), { method: "POST", headers: { "X-Office": "1" } });
     if (!res.ok) {
       const line = ((await res.text()).split("\n")[0] || "").replace(/<[^>]*>/g, "").trim().slice(0, 80);
       showDeskError(role, `${t("error")} ${res.status}: ${line}`);
@@ -498,16 +727,138 @@ async function openDesk(role) {
 }
 
 const POSITIONS_KEY = "agent-office-desk-positions";
+const R = (x, y, en, pt) => ({ fx: x / 100, fy: y / 62, en, "pt-BR": pt });
+
+const SCENES = {
+  brain: {
+    art: `<defs>
+<clipPath id="cerebrum-clip"><path id="cerebrum-path" d="M6 30 C4 20 12 10 24 7 C32 4 40 3 48 4 C58 2 70 4 79 9 C90 13 95 22 94 31 C93 38 88 43 82 45 C78 46 74 45 70 44 C66 47 60 49 55 48 C50 47 46 46 42 47 C36 50 28 49 24 44 C20 42 16 42 12 40 C8 37 6 34 6 30 Z"/></clipPath>
+</defs>
+<g clip-path="url(#cerebrum-clip)">
+<polygon class="lobe frontal" points="0,0 45,0 50,30 40,36 22,40 0,40"/>
+<polygon class="lobe parietal" points="45,0 77,0 72,28 60,33 50,30"/>
+<polygon class="lobe occipital" points="77,0 100,0 100,50 72,46 68,36 72,28"/>
+<polygon class="lobe temporal" points="22,40 40,36 50,30 60,33 72,28 68,36 72,46 60,52 20,52"/>
+<path class="fold" d="M12 28 C14 20 20 16 26 19 C28 13 36 12 40 16 C41 22 38 26 33 26 C30 30 24 31 21 27"/>
+<path class="fold" d="M14 36 C20 33 25 36 29 33 C33 30 38 32 40 35"/>
+<path class="fold" d="M52 8 C56 5 62 7 62 12 C62 17 56 18 54 14 M66 9 C71 8 75 11 73 16 C71 20 65 19 66 14"/>
+<path class="fold" d="M55 22 C60 20 66 23 70 20 C72 24 68 28 62 27 C58 27 55 26 55 22"/>
+<path class="fold" d="M80 14 C86 15 90 20 88 26 C86 30 80 30 80 25 C80 20 84 19 85 22"/>
+<path class="fold" d="M80 36 C84 33 88 35 89 39 M74 40 C78 38 80 41 78 43"/>
+<path class="fold" d="M26 44 C32 45 38 43 44 44 M48 43 C54 45 60 43 66 40 M30 40 C36 41 42 39 46 41"/>
+<path class="sulcus" d="M45 3 C46 12 49 20 51 30"/>
+<path class="sulcus" d="M21 40 C32 37 44 33 52 31 C60 30 68 28 76 24"/>
+</g>
+<path class="outline" d="M6 30 C4 20 12 10 24 7 C32 4 40 3 48 4 C58 2 70 4 79 9 C90 13 95 22 94 31 C93 38 88 43 82 45 C78 46 74 45 70 44 C66 47 60 49 55 48 C50 47 46 46 42 47 C36 50 28 49 24 44 C20 42 16 42 12 40 C8 37 6 34 6 30 Z"/>
+<path class="cerebellum" d="M69 46 C75 44 83 46 86 50 C84 55 77 57 72 55 C68 52 67 48 69 46 Z"/>
+<path class="fold" d="M70 49 C75 48 80 49 84 51 M71 52 C75 52 79 53 82 54"/>
+<path class="cerebellum" d="M56 48 L61 48 C62 53 62 57 61 60 L55 60 C56 56 56 52 56 48 Z"/>`,
+    regions: {
+      orchestrator: R(50, 29, "Thalamus · command hub", "Tálamo · central de comando"),
+      architect: R(14, 28, "Prefrontal · planning", "Pré-frontal · planejamento"),
+      implement: R(36, 11, "Motor cortex · action", "Córtex motor · ação"),
+      test: R(60, 11, "Parietal · sensing", "Parietal · sensação"),
+      debug: R(86, 27, "Visual cortex · investigation", "Córtex visual · investigação"),
+      audit: R(31, 27, "Cingulate · error detection", "Cingulado · detecção de erros"),
+      qa: R(58, 42, "Temporal · perception", "Temporal · percepção"),
+      "pr-review": R(14, 41, "Orbitofrontal · judgment", "Orbitofrontal · julgamento"),
+      wiki: R(36, 42, "Hippocampus · memory", "Hipocampo · memória"),
+      git: R(78, 52, "Cerebellum · routine", "Cerebelo · rotina"),
+    },
+  },
+  space: {
+    art: `<circle cx="32.7" cy="10.1" r="0.14" fill="#fff" opacity="0.32"/><circle cx="81.5" cy="6.6" r="0.14" fill="#fff" opacity="0.33"/><circle cx="50.7" cy="3.2" r="0.10" fill="#fff" opacity="0.51"/><circle cx="24.6" cy="34.1" r="0.08" fill="#fff" opacity="0.71"/><circle cx="13.1" cy="14.4" r="0.14" fill="#fff" opacity="0.59"/><circle cx="7.1" cy="36.1" r="0.08" fill="#fff" opacity="0.79"/><circle cx="5.6" cy="52.5" r="0.10" fill="#fff" opacity="0.51"/><circle cx="54.0" cy="35.3" r="0.14" fill="#fff" opacity="0.71"/><circle cx="18.7" cy="35.9" r="0.14" fill="#fff" opacity="0.39"/><circle cx="10.5" cy="43.7" r="0.14" fill="#fff" opacity="0.33"/><circle cx="21.2" cy="41.8" r="0.10" fill="#fff" opacity="0.69"/><circle cx="46.6" cy="56.4" r="0.10" fill="#fff" opacity="0.45"/><circle cx="78.8" cy="42.9" r="0.08" fill="#fff" opacity="0.34"/><circle cx="30.4" cy="30.7" r="0.10" fill="#fff" opacity="0.66"/><circle cx="29.2" cy="59.8" r="0.08" fill="#fff" opacity="0.56"/><circle cx="17.2" cy="21.5" r="0.10" fill="#fff" opacity="0.51"/><circle cx="95.3" cy="5.7" r="0.14" fill="#fff" opacity="0.59"/><circle cx="86.8" cy="19.8" r="0.14" fill="#fff" opacity="0.48"/><circle cx="49.7" cy="48.8" r="0.08" fill="#fff" opacity="0.72"/><circle cx="93.6" cy="29.4" r="0.14" fill="#fff" opacity="0.33"/><circle cx="72.7" cy="19.6" r="0.14" fill="#fff" opacity="0.80"/><circle cx="81.5" cy="18.1" r="0.10" fill="#fff" opacity="0.74"/><circle cx="35.0" cy="57.4" r="0.10" fill="#fff" opacity="0.38"/><circle cx="12.5" cy="4.5" r="0.10" fill="#fff" opacity="0.36"/><circle cx="25.3" cy="24.5" r="0.10" fill="#fff" opacity="0.34"/><circle cx="45.0" cy="34.0" r="0.08" fill="#fff" opacity="0.71"/><circle cx="85.7" cy="17.7" r="0.10" fill="#fff" opacity="0.79"/><circle cx="67.9" cy="23.8" r="0.08" fill="#fff" opacity="0.38"/><circle cx="18.3" cy="14.9" r="0.08" fill="#fff" opacity="0.31"/><circle cx="82.4" cy="11.9" r="0.10" fill="#fff" opacity="0.30"/><circle cx="42.1" cy="23.2" r="0.14" fill="#fff" opacity="0.46"/><circle cx="13.3" cy="52.6" r="0.14" fill="#fff" opacity="0.63"/><circle cx="73.5" cy="28.4" r="0.14" fill="#fff" opacity="0.70"/><circle cx="39.5" cy="24.9" r="0.08" fill="#fff" opacity="0.54"/><circle cx="40.2" cy="12.4" r="0.08" fill="#fff" opacity="0.52"/><circle cx="11.8" cy="37.0" r="0.08" fill="#fff" opacity="0.30"/><circle cx="15.8" cy="7.1" r="0.10" fill="#fff" opacity="0.61"/><circle cx="7.9" cy="13.5" r="0.10" fill="#fff" opacity="0.37"/><circle cx="25.7" cy="21.8" r="0.10" fill="#fff" opacity="0.54"/><circle cx="12.3" cy="30.3" r="0.10" fill="#fff" opacity="0.54"/><circle cx="31.6" cy="9.6" r="0.14" fill="#fff" opacity="0.47"/><circle cx="26.9" cy="50.7" r="0.08" fill="#fff" opacity="0.56"/><circle cx="21.1" cy="58.1" r="0.10" fill="#fff" opacity="0.37"/><circle cx="54.2" cy="2.6" r="0.14" fill="#fff" opacity="0.45"/><circle cx="64.0" cy="6.5" r="0.10" fill="#fff" opacity="0.56"/><g fill="#ff9a3c" opacity=".75"><rect x="96" y="14" width="3.5" height="7" rx="1.5"/><rect x="96" y="27.5" width="3.5" height="7" rx="1.5"/><rect x="96" y="41" width="3.5" height="7" rx="1.5"/></g><path d="M3 31 C5 17 13 7 26 6 L84 6 C92 7 97 17 97 31 C97 45 92 55 84 56 L26 56 C13 55 5 45 3 31 Z" fill="rgba(120,170,255,.08)" stroke="rgba(150,190,255,.65)" stroke-width=".35"/><path d="M5 31 C7 19 14 9 26 8" fill="none" stroke="rgba(150,190,255,.3)" stroke-width=".25"/><path d="M24 20.5 H92 M24 41.5 H92" stroke="rgba(150,190,255,.3)" stroke-width=".25" stroke-dasharray="1 1.5"/><path d="M24 6 V56 M43 6 V56 M66 6 V56" stroke="rgba(150,190,255,.18)" stroke-width=".25"/><g fill="rgba(190,220,255,.5)"><circle cx="8" cy="31" r=".7"/><circle cx="11" cy="24" r=".5"/><circle cx="11" cy="38" r=".5"/></g>`,
+    regions: {
+      orchestrator: R(14, 31, "Command bridge", "Ponte de comando"),
+      audit: R(35, 31, "Compliance deck", "Convés de conformidade"),
+      wiki: R(56, 31, "Ship AI core", "Núcleo da IA da nave"),
+      git: R(77, 31, "Comms array", "Central de comunicações"),
+      architect: R(30, 12, "Science lab", "Laboratório de ciências"),
+      implement: R(52, 12, "Engineering", "Engenharia"),
+      qa: R(74, 12, "Test hangar", "Hangar de testes"),
+      debug: R(30, 50, "Sensor bay", "Baia de sensores"),
+      test: R(52, 50, "Security", "Segurança"),
+      "pr-review": R(74, 50, "Admiral's room", "Sala do almirante"),
+    },
+  },
+  rpg: {
+    art: `<rect x="1" y="1" width="98" height="60" rx="2" fill="none" stroke="#8a6a3d" stroke-width=".4"/><rect x="2" y="2" width="96" height="58" rx="1.5" fill="none" stroke="#8a6a3d" stroke-width=".15"/><path d="M0 22 C18 19 30 25 50 22 S82 25 100 21" fill="none" stroke="#7fb3c9" stroke-width="2.2" opacity=".6" stroke-linecap="round"/><path d="M2 28 L8 14 L14 28Z M9 28 L13 19 L18 28Z" fill="#b8a07a" opacity=".6"/><path d="M84 29 L91 14 L98 29Z M92 29 L95 21 L99 29Z" fill="#b8a07a" opacity=".6"/><circle cx="3" cy="40" r="1.6" fill="#6f9a55" opacity=".5"/><circle cx="5.5" cy="43" r="1.3" fill="#6f9a55" opacity=".5"/><circle cx="2.5" cy="46" r="1.4" fill="#6f9a55" opacity=".5"/><circle cx="96" cy="40" r="1.6" fill="#6f9a55" opacity=".5"/><circle cx="93.5" cy="44" r="1.3" fill="#6f9a55" opacity=".5"/><circle cx="97" cy="47" r="1.4" fill="#6f9a55" opacity=".5"/><circle cx="8" cy="58" r="1.3" fill="#6f9a55" opacity=".5"/><circle cx="92" cy="58" r="1.3" fill="#6f9a55" opacity=".5"/><circle cx="70" cy="20" r="1.2" fill="#6f9a55" opacity=".5"/><circle cx="73" cy="18" r="1.4" fill="#6f9a55" opacity=".5"/><g fill="#cdb48a" fill-opacity=".55" stroke="#7a5f35" stroke-opacity=".6" stroke-width=".25"><rect x="45" y="24" width="10" height="7"/><rect x="43.2" y="21" width="3.4" height="10"/><rect x="53.4" y="21" width="3.4" height="10"/><path d="M43.2 21 L44.9 18.5 L46.6 21Z M53.4 21 L55.1 18.5 L56.8 21Z" fill="#a8523c" fill-opacity=".6"/></g><g fill="none" stroke="#8a6a3d" stroke-width=".25" stroke-dasharray="1 1.2"><path d="M50 38 C48 46 40 46 39 50 M50 38 C54 46 60 46 62 50 M50 38 C40 40 32 36 28 31 M50 38 C60 40 68 36 72 31"/></g>`,
+    regions: {
+      orchestrator: R(50, 31, "Guild Hall", "Salão da Guilda"),
+      audit: R(28, 31, "Inquisition court", "Tribunal da Inquisição"),
+      wiki: R(72, 31, "Druid's grove", "Bosque do Druida"),
+      architect: R(20, 13, "Mage's tower", "Torre do Mago"),
+      git: R(50, 11, "Scriptorium", "Scriptorium"),
+      implement: R(80, 13, "Dwarven forge", "Forja dos anões"),
+      debug: R(16, 50, "Ranger's forest", "Floresta da patrulheira"),
+      "pr-review": R(39, 50, "Cathedral", "Catedral"),
+      qa: R(62, 50, "Rogue's den", "Covil do ladino"),
+      test: R(84, 50, "Paladin's arena", "Arena do paladino"),
+    },
+  },
+};
+
+const GRID_SPOTS = {architect: [20, 13], implement: [50, 11], test: [80, 13], audit: [28, 31], orchestrator: [50, 31], wiki: [72, 31], debug: [16, 50], "pr-review": [39, 50], qa: [62, 50], git: [84, 50]};
+
+function gridRegions(names) {
+  return Object.fromEntries(Object.entries(GRID_SPOTS).map(([key, [x, y]]) => [key, R(x, y, names[key][0], names[key][1])]));
+}
+
+Object.assign(SCENES, {
+  kitchen: { art: `<defs><pattern id="tiles" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#000" opacity=".05"/><rect x="2" y="2" width="2" height="2" fill="#000" opacity=".05"/></pattern></defs><rect x="1" y="1" width="98" height="60" fill="url(#tiles)"/><g fill="#dfe3e6" fill-opacity=".7" stroke="#8d949b" stroke-opacity=".7" stroke-width=".3"><rect x="6" y="4" width="88" height="5" rx=".8"/><rect x="40" y="27" width="20" height="10" rx="1"/><rect x="6" y="57" width="30" height="3.5" rx=".8"/><rect x="64" y="57" width="30" height="3.5" rx=".8"/></g><g fill="none" stroke="#555" stroke-width=".3"><circle cx="42" cy="6.5" r="1.4"/><circle cx="47" cy="6.5" r="1.4"/><circle cx="53" cy="6.5" r="1.4"/><circle cx="58" cy="6.5" r="1.4"/></g><g fill="none" stroke="#c0603a" stroke-opacity=".6" stroke-width=".3"><circle cx="8" cy="30" r="3"/><path d="M8 27 V33 M5 30 H11"/><circle cx="92" cy="30" r="3"/><path d="M89.5 28.5 L94.5 31.5 M89.5 31.5 L94.5 28.5"/></g>`, regions: gridRegions({orchestrator: ["Chef's pass", "Passe do chef"], architect: ["Menu desk", "Bancada do cardápio"], implement: ["Stove line", "Linha do fogão"], test: ["Pastry station", "Confeitaria"], audit: ["Health inspection", "Inspeção sanitária"], wiki: ["Recipe nook", "Cantinho das receitas"], debug: ["Tasting station", "Bancada de degustação"], "pr-review": ["Critic's table", "Mesa do crítico"], qa: ["Dining floor", "Salão"], git: ["Expo window", "Janela de expedição"]}) },
+  heist: { art: `<defs><pattern id="bp" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#9cc8ff" stroke-opacity=".13" stroke-width=".15"/></pattern></defs><rect width="100" height="62" fill="url(#bp)"/><g fill="none" stroke="#9cc8ff" stroke-opacity=".5" stroke-width=".3"><rect x="3" y="3" width="94" height="56"/><path d="M36 3V21M64 3V21M3 21H97M3 41H97M28 21V41M72 21V41M27 41V59M52 41V59M73 41V59"/></g><g fill="none" stroke="#9cc8ff" stroke-opacity=".45" stroke-width=".25"><circle cx="50" cy="12" r="7"/><circle cx="50" cy="12" r="3.5"/><path d="M50 5V19M43 12H57M45 7L55 17M55 7L45 17"/></g><path d="M64 4L96 20M64 20L96 4M64 12H96" stroke="#ff5a5a" stroke-opacity=".4" stroke-width=".2"/>`, regions: gridRegions({orchestrator: ["Planning room", "Sala do plano"], architect: ["Blueprint wall", "Parede da planta"], implement: ["The vault", "O cofre"], test: ["Alarm room", "Sala de alarmes"], audit: ["Lobby", "Saguão"], wiki: ["Safehouse", "Esconderijo"], debug: ["Camera room", "Sala de câmeras"], "pr-review": ["Boss's office", "Escritório do chefe"], qa: ["Getaway garage", "Garagem de fuga"], git: ["Forger's den", "Oficina do falsário"]}) },
+  noir: { art: `<defs><radialGradient id="lamp"><stop offset="0" stop-color="#ffc864" stop-opacity=".45"/><stop offset="1" stop-color="#ffc864" stop-opacity="0"/></radialGradient></defs><circle cx="88" cy="9" r="4.5" fill="#e9e2d0" opacity=".28"/><path d="M61.8 50.9 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M12.9 42.9 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M2.3 10.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M22.7 37.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M32.2 19.5 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M62.0 5.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M73.1 6.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M51.0 13.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M19.8 29.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M43.7 20.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M41.3 29.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M16.0 11.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M63.1 35.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M53.0 46.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M61.2 47.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M23.3 40.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M81.1 49.6 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M31.6 17.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M92.3 12.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M99.8 48.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M13.4 13.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M72.7 14.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M9.7 45.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M42.2 43.4 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M12.6 22.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M68.5 1.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M20.1 37.5 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M91.1 53.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M11.5 27.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M75.8 27.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M68.6 10.4 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M7.1 5.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M3.7 30.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M51.5 31.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M14.7 10.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M20.4 46.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M99.0 51.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M9.5 3.4 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M95.1 25.4 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M76.5 18.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M46.7 28.3 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M43.0 33.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M1.3 38.6 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M84.4 10.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M45.4 40.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M40.5 10.7 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M16.5 28.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M1.5 49.1 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M80.2 38.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M86.1 34.6 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M40.5 33.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M50.4 54.0 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M80.5 14.2 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M91.1 40.9 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><path d="M77.8 44.8 l-1.2 3.5" stroke="#cfd8e3" stroke-opacity=".14" stroke-width=".15"/><rect x="0.0" y="44.6" width="5.8" height="17.4" fill="#000" opacity=".4"/><rect x="4.3" y="52.3" width=".7" height=".9" fill="#f0b64a" opacity="0.38"/><rect x="3.0" y="48.3" width=".7" height=".9" fill="#f0b64a" opacity="0.38"/><rect x="3.1" y="57.0" width=".7" height=".9" fill="#f0b64a" opacity="0.19"/><rect x="1.8" y="46.9" width=".7" height=".9" fill="#f0b64a" opacity="0.51"/><rect x="3.4" y="46.2" width=".7" height=".9" fill="#f0b64a" opacity="0.59"/><rect x="4.5" y="55.0" width=".7" height=".9" fill="#f0b64a" opacity="0.43"/><rect x="1.2" y="45.8" width=".7" height=".9" fill="#f0b64a" opacity="0.39"/><rect x="5.9" y="49.4" width="4.8" height="12.6" fill="#000" opacity=".4"/><rect x="6.6" y="54.8" width=".7" height=".9" fill="#f0b64a" opacity="0.35"/><rect x="9.0" y="55.4" width=".7" height=".9" fill="#f0b64a" opacity="0.44"/><rect x="8.0" y="56.7" width=".7" height=".9" fill="#f0b64a" opacity="0.36"/><rect x="7.3" y="60.0" width=".7" height=".9" fill="#f0b64a" opacity="0.60"/><rect x="11.7" y="48.3" width="6.8" height="13.7" fill="#000" opacity=".4"/><rect x="13.4" y="52.4" width=".7" height=".9" fill="#f0b64a" opacity="0.18"/><rect x="16.1" y="53.6" width=".7" height=".9" fill="#f0b64a" opacity="0.53"/><rect x="14.2" y="59.5" width=".7" height=".9" fill="#f0b64a" opacity="0.53"/><rect x="12.3" y="51.5" width=".7" height=".9" fill="#f0b64a" opacity="0.56"/><rect x="14.6" y="59.8" width=".7" height=".9" fill="#f0b64a" opacity="0.33"/><rect x="12.6" y="56.0" width=".7" height=".9" fill="#f0b64a" opacity="0.50"/><rect x="18.8" y="48.0" width="4.3" height="14.0" fill="#000" opacity=".4"/><rect x="21.9" y="57.3" width=".7" height=".9" fill="#f0b64a" opacity="0.20"/><rect x="20.0" y="50.1" width=".7" height=".9" fill="#f0b64a" opacity="0.18"/><rect x="21.4" y="51.0" width=".7" height=".9" fill="#f0b64a" opacity="0.40"/><rect x="20.5" y="51.1" width=".7" height=".9" fill="#f0b64a" opacity="0.48"/><rect x="23.3" y="51.3" width="6.6" height="10.7" fill="#000" opacity=".4"/><rect x="25.9" y="53.9" width=".7" height=".9" fill="#f0b64a" opacity="0.27"/><rect x="28.5" y="58.5" width=".7" height=".9" fill="#f0b64a" opacity="0.29"/><rect x="28.1" y="53.9" width=".7" height=".9" fill="#f0b64a" opacity="0.33"/><rect x="28.0" y="57.2" width=".7" height=".9" fill="#f0b64a" opacity="0.20"/><rect x="28.6" y="53.9" width=".7" height=".9" fill="#f0b64a" opacity="0.27"/><rect x="30.8" y="48.6" width="5.3" height="13.4" fill="#000" opacity=".4"/><rect x="31.7" y="50.5" width=".7" height=".9" fill="#f0b64a" opacity="0.41"/><rect x="32.3" y="55.8" width=".7" height=".9" fill="#f0b64a" opacity="0.32"/><rect x="33.0" y="59.6" width=".7" height=".9" fill="#f0b64a" opacity="0.37"/><rect x="33.4" y="58.6" width=".7" height=".9" fill="#f0b64a" opacity="0.23"/><rect x="32.0" y="59.0" width=".7" height=".9" fill="#f0b64a" opacity="0.52"/><rect x="36.4" y="41.9" width="4.8" height="20.1" fill="#000" opacity=".4"/><rect x="39.8" y="46.3" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="39.6" y="53.2" width=".7" height=".9" fill="#f0b64a" opacity="0.34"/><rect x="37.3" y="43.6" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="37.7" y="55.0" width=".7" height=".9" fill="#f0b64a" opacity="0.27"/><rect x="39.5" y="53.1" width=".7" height=".9" fill="#f0b64a" opacity="0.28"/><rect x="37.5" y="55.2" width=".7" height=".9" fill="#f0b64a" opacity="0.18"/><rect x="41.5" y="40.2" width="6.2" height="21.8" fill="#000" opacity=".4"/><rect x="44.8" y="46.5" width=".7" height=".9" fill="#f0b64a" opacity="0.56"/><rect x="43.0" y="41.5" width=".7" height=".9" fill="#f0b64a" opacity="0.27"/><rect x="44.0" y="42.3" width=".7" height=".9" fill="#f0b64a" opacity="0.23"/><rect x="43.7" y="52.0" width=".7" height=".9" fill="#f0b64a" opacity="0.21"/><rect x="43.7" y="58.0" width=".7" height=".9" fill="#f0b64a" opacity="0.59"/><rect x="45.0" y="54.2" width=".7" height=".9" fill="#f0b64a" opacity="0.41"/><rect x="42.7" y="41.9" width=".7" height=".9" fill="#f0b64a" opacity="0.16"/><rect x="46.1" y="54.4" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="42.2" y="53.2" width=".7" height=".9" fill="#f0b64a" opacity="0.37"/><rect x="48.6" y="38.0" width="5.3" height="24.0" fill="#000" opacity=".4"/><rect x="49.4" y="50.5" width=".7" height=".9" fill="#f0b64a" opacity="0.48"/><rect x="52.3" y="54.5" width=".7" height=".9" fill="#f0b64a" opacity="0.47"/><rect x="51.9" y="58.2" width=".7" height=".9" fill="#f0b64a" opacity="0.31"/><rect x="51.6" y="57.9" width=".7" height=".9" fill="#f0b64a" opacity="0.54"/><rect x="50.6" y="55.6" width=".7" height=".9" fill="#f0b64a" opacity="0.54"/><rect x="51.2" y="52.1" width=".7" height=".9" fill="#f0b64a" opacity="0.32"/><rect x="51.2" y="51.8" width=".7" height=".9" fill="#f0b64a" opacity="0.19"/><rect x="51.4" y="59.9" width=".7" height=".9" fill="#f0b64a" opacity="0.55"/><rect x="51.7" y="47.2" width=".7" height=".9" fill="#f0b64a" opacity="0.48"/><rect x="54.5" y="40.4" width="5.8" height="21.6" fill="#000" opacity=".4"/><rect x="55.5" y="55.4" width=".7" height=".9" fill="#f0b64a" opacity="0.16"/><rect x="57.5" y="50.4" width=".7" height=".9" fill="#f0b64a" opacity="0.25"/><rect x="57.9" y="50.7" width=".7" height=".9" fill="#f0b64a" opacity="0.43"/><rect x="58.8" y="46.2" width=".7" height=".9" fill="#f0b64a" opacity="0.16"/><rect x="56.3" y="54.0" width=".7" height=".9" fill="#f0b64a" opacity="0.24"/><rect x="55.8" y="58.2" width=".7" height=".9" fill="#f0b64a" opacity="0.45"/><rect x="56.9" y="58.0" width=".7" height=".9" fill="#f0b64a" opacity="0.30"/><rect x="57.8" y="45.1" width=".7" height=".9" fill="#f0b64a" opacity="0.34"/><rect x="61.3" y="39.8" width="7.7" height="22.2" fill="#000" opacity=".4"/><rect x="64.1" y="52.0" width=".7" height=".9" fill="#f0b64a" opacity="0.29"/><rect x="62.7" y="50.3" width=".7" height=".9" fill="#f0b64a" opacity="0.53"/><rect x="66.8" y="54.5" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="63.5" y="44.0" width=".7" height=".9" fill="#f0b64a" opacity="0.35"/><rect x="63.5" y="44.9" width=".7" height=".9" fill="#f0b64a" opacity="0.34"/><rect x="65.5" y="50.3" width=".7" height=".9" fill="#f0b64a" opacity="0.29"/><rect x="66.8" y="59.7" width=".7" height=".9" fill="#f0b64a" opacity="0.35"/><rect x="62.3" y="41.4" width=".7" height=".9" fill="#f0b64a" opacity="0.54"/><rect x="62.1" y="54.4" width=".7" height=".9" fill="#f0b64a" opacity="0.41"/><rect x="63.7" y="56.0" width=".7" height=".9" fill="#f0b64a" opacity="0.16"/><rect x="62.7" y="49.5" width=".7" height=".9" fill="#f0b64a" opacity="0.16"/><rect x="66.7" y="45.4" width=".7" height=".9" fill="#f0b64a" opacity="0.21"/><rect x="69.0" y="46.3" width="6.5" height="15.7" fill="#000" opacity=".4"/><rect x="72.6" y="55.6" width=".7" height=".9" fill="#f0b64a" opacity="0.51"/><rect x="74.1" y="56.0" width=".7" height=".9" fill="#f0b64a" opacity="0.24"/><rect x="71.8" y="49.6" width=".7" height=".9" fill="#f0b64a" opacity="0.15"/><rect x="71.8" y="56.4" width=".7" height=".9" fill="#f0b64a" opacity="0.23"/><rect x="70.9" y="51.7" width=".7" height=".9" fill="#f0b64a" opacity="0.46"/><rect x="72.0" y="55.1" width=".7" height=".9" fill="#f0b64a" opacity="0.49"/><rect x="71.4" y="57.4" width=".7" height=".9" fill="#f0b64a" opacity="0.56"/><rect x="75.6" y="42.2" width="7.7" height="19.8" fill="#000" opacity=".4"/><rect x="77.0" y="50.8" width=".7" height=".9" fill="#f0b64a" opacity="0.43"/><rect x="81.6" y="49.5" width=".7" height=".9" fill="#f0b64a" opacity="0.41"/><rect x="81.4" y="56.6" width=".7" height=".9" fill="#f0b64a" opacity="0.57"/><rect x="79.0" y="54.1" width=".7" height=".9" fill="#f0b64a" opacity="0.24"/><rect x="80.5" y="56.9" width=".7" height=".9" fill="#f0b64a" opacity="0.44"/><rect x="80.5" y="46.8" width=".7" height=".9" fill="#f0b64a" opacity="0.55"/><rect x="82.0" y="59.6" width=".7" height=".9" fill="#f0b64a" opacity="0.39"/><rect x="80.9" y="48.6" width=".7" height=".9" fill="#f0b64a" opacity="0.56"/><rect x="81.3" y="49.0" width=".7" height=".9" fill="#f0b64a" opacity="0.19"/><rect x="78.8" y="52.4" width=".7" height=".9" fill="#f0b64a" opacity="0.50"/><rect x="83.9" y="40.9" width="4.1" height="21.1" fill="#000" opacity=".4"/><rect x="84.7" y="56.4" width=".7" height=".9" fill="#f0b64a" opacity="0.23"/><rect x="85.3" y="56.2" width=".7" height=".9" fill="#f0b64a" opacity="0.21"/><rect x="84.9" y="51.2" width=".7" height=".9" fill="#f0b64a" opacity="0.48"/><rect x="86.5" y="54.4" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="85.7" y="59.1" width=".7" height=".9" fill="#f0b64a" opacity="0.19"/><rect x="85.0" y="51.4" width=".7" height=".9" fill="#f0b64a" opacity="0.28"/><rect x="88.9" y="45.2" width="6.6" height="16.8" fill="#000" opacity=".4"/><rect x="93.5" y="53.9" width=".7" height=".9" fill="#f0b64a" opacity="0.29"/><rect x="91.3" y="57.9" width=".7" height=".9" fill="#f0b64a" opacity="0.56"/><rect x="90.5" y="57.9" width=".7" height=".9" fill="#f0b64a" opacity="0.59"/><rect x="92.0" y="54.1" width=".7" height=".9" fill="#f0b64a" opacity="0.24"/><rect x="92.1" y="53.1" width=".7" height=".9" fill="#f0b64a" opacity="0.42"/><rect x="89.6" y="59.6" width=".7" height=".9" fill="#f0b64a" opacity="0.38"/><rect x="91.4" y="57.2" width=".7" height=".9" fill="#f0b64a" opacity="0.40"/><rect x="96.1" y="52.0" width="6.8" height="10.0" fill="#000" opacity=".4"/><rect x="99.3" y="55.9" width=".7" height=".9" fill="#f0b64a" opacity="0.58"/><rect x="101.2" y="54.9" width=".7" height=".9" fill="#f0b64a" opacity="0.36"/><rect x="97.3" y="56.0" width=".7" height=".9" fill="#f0b64a" opacity="0.52"/><rect x="101.1" y="56.3" width=".7" height=".9" fill="#f0b64a" opacity="0.29"/><circle cx="8" cy="42" r="9" fill="url(#lamp)"/><circle cx="92" cy="42" r="9" fill="url(#lamp)"/><circle cx="50" cy="55" r="10" fill="url(#lamp)"/><g stroke="#8a7a55" stroke-opacity=".5" stroke-width=".25"><path d="M8 62V42M92 62V42M50 62V55"/></g>`, regions: gridRegions({orchestrator: ["Precinct", "Delegacia"], architect: ["Case board", "Quadro de casos"], implement: ["Forensics lab", "Laboratório forense"], test: ["The beat", "A ronda"], audit: ["Internal affairs", "Corregedoria"], wiki: ["Cold-case archive", "Arquivo morto"], debug: ["Crime scene", "Cena do crime"], "pr-review": ["Courtroom", "Tribunal"], qa: ["Informant's alley", "Beco do informante"], git: ["Newsroom", "Redação do jornal"]}) },
+  myth: { art: `<g stroke="#ffd76a" stroke-opacity=".35" stroke-width=".3"><path d="M50 6L50 -2M50 6L40 -1M50 6L60 -1M50 6L30 4M50 6L70 4"/></g><circle cx="50" cy="5" r="4.5" fill="#ffd76a" opacity=".5"/><g fill="#fff" opacity=".7"><ellipse cx="10" cy="22" rx="7" ry="2.4"/><ellipse cx="15" cy="20.5" rx="5" ry="2.2"/><ellipse cx="90" cy="22" rx="7" ry="2.4"/><ellipse cx="85" cy="20.5" rx="5" ry="2.2"/><ellipse cx="30" cy="42" rx="8" ry="2.5"/><ellipse cx="72" cy="42" rx="8" ry="2.5"/><ellipse cx="50" cy="58" rx="9" ry="2.2"/></g><g fill="#efe6d2" stroke="#cbb98f" stroke-width=".25"><rect x="3" y="10" width="2.6" height="42"/><rect x="7.5" y="10" width="2.6" height="42"/><rect x="89.9" y="10" width="2.6" height="42"/><rect x="94.4" y="10" width="2.6" height="42"/><rect x="2" y="8" width="9" height="2.2"/><rect x="89" y="8" width="9" height="2.2"/></g><g fill="none" stroke-width=".6" stroke-opacity=".45"><path d="M70 58 A14 14 0 0 1 98 58" stroke="#e45a5a"/><path d="M71.2 58 A12.8 12.8 0 0 1 96.8 58" stroke="#f2c14e"/><path d="M72.4 58 A11.6 11.6 0 0 1 95.6 58" stroke="#5ab8e4"/></g>`, regions: gridRegions({orchestrator: ["Hera's throne", "Trono de Hera"], architect: ["Athena's temple", "Templo de Atena"], implement: ["Hephaestus' forge", "Forja de Hefesto"], test: ["Amazon fields", "Campo das Amazonas"], audit: ["Argus' watch", "Vigília de Argos"], wiki: ["The Oracle", "O Oráculo"], debug: ["Artemis' grove", "Bosque de Ártemis"], "pr-review": ["Minos' court", "Tribunal de Minos"], qa: ["Theseus' labyrinth", "Labirinto de Teseu"], git: ["Iris' rainbow", "Arco-íris de Íris"]}) },
+});
+
+function currentScene() {
+  return SCENES[avatarTheme] ? avatarTheme : "office";
+}
+
+function positionsKey() {
+  const scene = currentScene();
+  return scene === "office" ? POSITIONS_KEY : POSITIONS_KEY + "-" + scene;
+}
 
 function loadPositions() {
-  try { return JSON.parse(localStorage.getItem(POSITIONS_KEY)) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(positionsKey())) || {}; } catch { return {}; }
 }
 
 function savePositions(positions) {
-  try { localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions)); } catch {}
+  try { localStorage.setItem(positionsKey(), JSON.stringify(positions)); } catch {}
 }
 
-let positions = loadPositions();
+const SCENE_ASPECT = 100 / 62;
+const SCENE_FILL = .96;
+
+function sceneFormation() {
+  const circle = FORMATIONS.circle();
+  const scene = SCENES[currentScene()];
+  if (!scene) return circle;
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const sceneW = Math.min(w * SCENE_FILL, h * SCENE_FILL * SCENE_ASPECT), sceneH = sceneW / SCENE_ASPECT;
+  const originX = (w - sceneW) / 2, originY = (h - sceneH) / 2;
+  const out = {};
+  ["orchestrator", ...roles].forEach((key) => {
+    const region = scene.regions[key];
+    out[key] = region ? { fx: (originX + region.fx * sceneW) / w, fy: (originY + region.fy * sceneH) / h } : circle[key];
+  });
+  return out;
+}
+
+function applyScene() {
+  const name = currentScene();
+  const scene = SCENES[name];
+  document.body.dataset.scene = name;
+  document.getElementById("scene-art").innerHTML = scene ? scene.art : "";
+  [["orchestrator", boss], ...roles.map((role) => [role, desks[role]])].forEach(([key, desk]) => {
+    const region = scene && scene.regions[key];
+    desk.querySelector(".region").textContent = region ? region[CONFIG.language] || region.en : "";
+  });
+}
+
+let positions = {};
+
 
 function place(desk, x, y) {
   desk.style.left = x + "px"; desk.style.top = y + "px";
@@ -523,7 +874,8 @@ function updateWires() {
 
 function layout() {
   const w = stage.clientWidth, h = stage.clientHeight;
-  const fallback = FORMATIONS.circle();
+  if (!w || !h) return;
+  const fallback = currentScene() === "office" ? FORMATIONS.circle() : sceneFormation();
   const saved = (key) => {
     const spot = positions[key] || fallback[key] || { fx: .5, fy: .5 };
     return [spot.fx * w, spot.fy * h];
@@ -603,10 +955,10 @@ function chunk(n, per) {
 
 const FORMATIONS = {
   circle: () => ({ orchestrator: { fx: .5, fy: .5 }, ...along((i, n) => {
-    const angle = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    return [.5 + .38 * Math.cos(angle), .5 + .36 * Math.sin(angle)];
+    const angle = -Math.PI / 2 + ((i + (n % 2 ? 0 : .5)) / n) * Math.PI * 2;
+    return [.5 + .42 * Math.cos(angle), .5 + .398 * Math.sin(angle)];
   }) }),
-  pipeline: () => ({ orchestrator: { fx: .5, fy: .14 }, ...along((i, n) => [n === 1 ? .5 : .07 + i * (.86 / (n - 1)), i % 2 ? .66 : .44]) }),
+  pipeline: () => ({ orchestrator: { fx: .5, fy: .14 }, ...along((i, n) => [n === 1 ? .5 : .085 + i * (.83 / (n - 1)), i % 2 ? .66 : .44]) }),
   meeting: () => ({ orchestrator: { fx: .08, fy: .5 }, ...rows([Math.ceil(roles.length / 2), Math.floor(roles.length / 2)].filter(Boolean), .22, .78, .25, .9) }),
   grid: () => {
     const cols = Math.ceil(Math.sqrt(roles.length));
@@ -614,13 +966,17 @@ const FORMATIONS = {
   },
   pyramid: () => {
     const sizes = [];
-    for (let size = 1, left = roles.length; left > 0; size++) { sizes.push(Math.min(size + 1, left)); left -= size + 1; }
-    return { orchestrator: { fx: .5, fy: .1 }, ...rows(sizes, .32, .86, .12, .88) };
+    for (let size = 1, left = roles.length; left > 0; size++) {
+      const take = left - (size + 1) < size + 2 ? left : size + 1;
+      sizes.push(take);
+      left -= take;
+    }
+    return { orchestrator: { fx: .5, fy: .11 }, ...rows(sizes, .34, .8, .12, .88) };
   },
-  vee: () => ({ orchestrator: { fx: .88, fy: .5 }, ...along((i) => {
+  vee: () => ({ orchestrator: { fx: .9, fy: .5 }, ...along((i) => {
     const step = Math.floor(i / 2), side = i % 2 ? 1 : -1;
     const steps = Math.ceil(roles.length / 2);
-    return [.72 - step * (.62 / Math.max(1, steps - 1)), .5 + side * (.1 + step * (.3 / Math.max(1, steps - 1)))];
+    return [.73 - step * (.63 / Math.max(1, steps - 1)), .5 + side * (.105 + step * (.275 / Math.max(1, steps - 1)))];
   }) }),
   kanban: () => {
     const cols = Math.min(4, Math.max(1, Math.ceil(roles.length / 2)));
@@ -632,20 +988,51 @@ const FORMATIONS = {
     });
     return out;
   },
-  arena: () => ({ orchestrator: { fx: .5, fy: .84 }, ...along((i, n) => {
+  arena: () => ({ orchestrator: { fx: .5, fy: .86 }, ...along((i, n) => {
     const angle = Math.PI - (n === 1 ? .5 : i / (n - 1)) * Math.PI;
-    return [.5 + .42 * Math.cos(angle), .78 - .62 * Math.sin(angle)];
+    const tier = i % 2 ? .65 : 1;
+    return [.5 + .42 * tier * Math.cos(angle), .78 - .68 * tier * Math.sin(angle)];
   }) }),
-  spiral: () => ({ orchestrator: { fx: .5, fy: .5 }, ...along((i) => {
-    const angle = i * .95, radius = .2 + i * .022;
-    return [.5 + radius * Math.cos(angle), .5 + radius * Math.sin(angle)];
-  }) }),
-  heart: () => ({ orchestrator: { fx: .5, fy: .42 }, ...along((i, n) => {
-    const a = (i / n) * Math.PI * 2 + Math.PI / n;
-    const x = 16 * Math.pow(Math.sin(a), 3);
-    const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
-    return [.5 + x * .024, .46 - y * .024];
-  }) }),
+  spiral: () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    const placed = [[.5, .5]];
+    const free = (x, y) => placed.every(([px, py]) => Math.abs(x - px) * w >= DESK_W || Math.abs(y - py) * h >= DESK_H);
+    let angle = 0;
+    const out = { orchestrator: { fx: .5, fy: .5 } };
+    roles.forEach((key) => {
+      let x, y;
+      do {
+        angle += .02;
+        const radius = .24 + angle * .06;
+        x = .5 + radius * Math.cos(angle);
+        y = .5 + radius * .65 * Math.sin(angle);
+      } while (!free(x, y) && angle < 40);
+      placed.push([x, y]);
+      out[key] = { fx: x, fy: y };
+    });
+    return out;
+  },
+  scene: () => sceneFormation(),
+  heart: () => {
+    const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+    const steps = 720, curve = [], length = [0];
+    for (let k = 0; k <= steps; k++) {
+      const a = (k / steps) * Math.PI * 2;
+      const x = 16 * Math.pow(Math.sin(a), 3);
+      const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+      curve.push([.5 + x * .026, .44 - y * .027]);
+      if (k) length.push(length[k - 1] + Math.hypot((curve[k][0] - curve[k - 1][0]) * w, (curve[k][1] - curve[k - 1][1]) * h));
+    }
+    const out = { orchestrator: { fx: .5, fy: .52 } };
+    roles.forEach((key, i) => {
+      const target = (i / roles.length) * length[steps];
+      let k = 0;
+      while (length[k + 1] < target) k++;
+      const f = (target - length[k]) / (length[k + 1] - length[k]);
+      out[key] = { fx: curve[k][0] + (curve[k + 1][0] - curve[k][0]) * f, fy: curve[k][1] + (curve[k + 1][1] - curve[k][1]) * f };
+    });
+    return out;
+  },
 };
 
 function animateTo(target) {
@@ -679,13 +1066,309 @@ function setupControls() {
   };
   const themeSelect = document.getElementById("avatar-theme");
   themeSelect.title = t("themeTitle");
-  Object.entries(THEMES).forEach(([value, names]) => themeSelect.append(new Option(`${t("avatars")}: ${names[CONFIG.language] || names.en}`, value)));
+  Object.entries(THEMES).forEach(([value, names]) => themeSelect.append(new Option(`${t("theme")}: ${names[CONFIG.language] || names.en}`, value)));
   themeSelect.value = avatarTheme;
   themeSelect.onchange = () => {
     avatarTheme = THEMES[themeSelect.value] ? themeSelect.value : "rpg";
     try { localStorage.setItem(THEME_KEY, avatarTheme); } catch {}
+    positions = loadPositions();
     applyAvatarTheme();
+    applyScene();
+    layout();
   };
+}
+
+const TAB_KEY = "agent-office-tab";
+const ROLE_COLORS = ["#5f95f2", "#e0835d", "#48bb78", "#f0b630", "#b57bff", "#4fd1c5", "#f472b6", "#a3a3a3", "#ef6461", "#7aa2c9", "#c3a24a"];
+let activeTab = "office";
+let usageData = null;
+
+function roleColor(role, order) {
+  const index = order.indexOf(role);
+  return ROLE_COLORS[(index < 0 ? order.length : index) % ROLE_COLORS.length];
+}
+
+function niceCeil(value) {
+  const pow = Math.pow(10, Math.floor(Math.log10(Math.max(1, value))));
+  const n = value / pow;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+}
+
+function segBar(parts, total, order) {
+  const bar = el("div", "segbar");
+  parts.forEach(([key, value, color]) => {
+    if (!value) return;
+    const seg = el("i");
+    seg.style.width = (value / Math.max(1, total)) * 100 + "%";
+    seg.style.background = color || roleColor(key, order);
+    seg.title = `${key}: ${formatTokens(value)}`;
+    bar.append(seg);
+  });
+  return bar;
+}
+
+function renderUsageKpis(d) {
+  const kpis = document.getElementById("usage-kpis");
+  kpis.replaceChildren(...[["usageToday", d.totals.today], ["usage7", d.totals.week], ["usage30", d.totals.month]].map(([label, value]) => {
+    const card = el("div", "kpi");
+    card.append(el("span", "", t(label)), el("b", "", formatTokens(value)), el("small", "", t("usageSessions", d.sessions)));
+    if (label !== "usage30") card.querySelector("small").textContent = "";
+    return card;
+  }));
+}
+
+function renderUsageChart(d) {
+  const chart = document.getElementById("usage-chart");
+  const max = niceCeil(Math.max(1, ...d.days.map((day) => day.total)));
+  const wrap = el("div", "chart");
+  [1, .5, 0].forEach((fraction) => {
+    const line = el("div", "gridline");
+    line.style.top = (1 - fraction) * 100 + "%";
+    line.append(el("span", "", fraction ? formatTokens(max * fraction) : "0"));
+    wrap.append(line);
+  });
+  const bars = el("div", "bars");
+  d.days.forEach((day) => {
+    const col = el("div", "col");
+    col.title = [`${day.date}: ${formatTokens(day.total)}`, ...Object.entries(day.roles).sort((a, b) => b[1] - a[1]).map(([role, value]) => `${role}: ${formatTokens(value)}`)].join("\n");
+    d.roles.forEach((role) => {
+      const value = day.roles[role];
+      if (!value) return;
+      const seg = el("div", "seg");
+      seg.style.height = (value / max) * 100 + "%";
+      seg.style.background = roleColor(role, d.roles);
+      col.append(seg);
+    });
+    bars.append(col);
+  });
+  wrap.append(bars);
+  const xaxis = el("div", "xaxis");
+  d.days.forEach((day, i) => xaxis.append(el("span", "", i % 5 === 0 || i === d.days.length - 1 ? day.date.slice(8) + "/" + day.date.slice(5, 7) : "")));
+  chart.replaceChildren(wrap, xaxis);
+  const legend = document.getElementById("usage-legend");
+  legend.className = "legend roles";
+  legend.replaceChildren(...d.roles.filter((role) => d.days.some((day) => day.roles[role])).map((role) => {
+    const item = el("span", "", role);
+    item.style.setProperty("--c", roleColor(role, d.roles));
+    return item;
+  }));
+}
+
+const TASKS_SHOWN = 15;
+
+function renderUsageTasks(d) {
+  const box = document.getElementById("usage-tasks");
+  const select = document.getElementById("task-role");
+  const input = document.getElementById("task-query");
+  const chosen = select.value;
+  const present = d.roles.filter((role) => d.tasks.some((task) => task.roles[role]));
+  select.replaceChildren(new Option(t("usageFilterRole"), ""), ...present.map((role) => new Option(role, role)));
+  select.value = present.includes(chosen) ? chosen : "";
+  input.placeholder = t("usageFilterSearch");
+  const role = select.value;
+  const query = input.value.trim().toLowerCase();
+  const tasks = d.tasks
+    .map((task) => role ? { ...task, weighted: task.roles[role] || 0, roles: { [role]: task.roles[role] || 0 } } : task)
+    .filter((task) => task.weighted > 0 && (!query || task.task.toLowerCase().includes(query)))
+    .sort((a, b) => b.weighted - a.weighted);
+  if (!tasks.length) { box.replaceChildren(el("p", "usage-empty", t(role || query ? "usageNoMatch" : "usageEmpty"))); return; }
+  const shown = tasks.slice(0, TASKS_SHOWN);
+  const max = shown[0].weighted;
+  const rows = shown.map((task) => {
+    const row = el("div", "row");
+    const name = el("div", "name", task.task);
+    name.title = `${task.task}\n${t("usageSessions", task.sessions)}`;
+    const bar = segBar(Object.entries(task.roles).sort((a, b) => b[1] - a[1]), max, d.roles);
+    bar.style.width = (task.weighted / max) * 100 + "%";
+    const track = el("div");
+    track.append(bar);
+    row.append(name, track, el("div", "val", formatTokens(task.weighted)));
+    return row;
+  });
+  const filtered = role || query;
+  const foot = el("p", "usage-note", `${t("usageTaskCount", shown.length, filtered ? tasks.length : d.taskCount)}${filtered ? "" : ` · ${t("usageOrchestratorTask")}: ${formatTokens(d.orchestrator)}`}`);
+  foot.style.marginTop = "8px";
+  box.replaceChildren(...rows, foot);
+}
+
+const COMPOSITION = [["input", "#7aa2c9"], ["cacheWrite", "#e0835d"], ["cacheRead", "#48bb78"], ["output", "#b57bff"]];
+
+function renderUsageComposition(d) {
+  const total = COMPOSITION.reduce((sum, [key]) => sum + d.composition[key], 0);
+  const box = document.getElementById("usage-composition");
+  if (!total) { box.replaceChildren(); document.getElementById("usage-models").replaceChildren(); return; }
+  const legend = el("div", "compose-legend");
+  COMPOSITION.forEach(([key, color]) => {
+    const row = el("div");
+    const swatch = el("b");
+    swatch.style.background = color;
+    row.append(swatch, el("span", "", t(key)), el("em", "", `${formatTokens(d.composition[key])} · ${Math.round((d.composition[key] / total) * 100)}%`));
+    row.title = `${t("raw")} ${d.raw[key].toLocaleString(CONFIG.language)}`;
+    legend.append(row);
+  });
+  box.replaceChildren(segBar(COMPOSITION.map(([key, color]) => [t(key), d.composition[key], color]), total, []), legend);
+  const modelTotal = Object.values(d.models).reduce((a, b) => a + b, 0) || 1;
+  document.getElementById("usage-models").replaceChildren(...Object.entries(d.models).sort((a, b) => b[1] - a[1]).map(([model, value]) => {
+    const row = el("div", "row");
+    const track = el("div");
+    const bar = el("div", "segbar");
+    const fill = el("i");
+    fill.style.width = (value / modelTotal) * 100 + "%";
+    fill.style.background = "var(--accent)";
+    bar.append(fill);
+    track.append(bar);
+    row.append(el("div", "name", model.replace(/^claude-/, "")), track, el("div", "val", `${formatTokens(value)} · ${Math.round((value / modelTotal) * 100)}%`));
+    return row;
+  }));
+}
+
+function renderUsage(d) {
+  usageData = d;
+  document.getElementById("usage-note").textContent = t("usageNote");
+  renderUsageKpis(d);
+  renderUsageChart(d);
+  renderUsageTasks(d);
+  renderUsageComposition(d);
+}
+
+let insightsData = null;
+let insightsDate = null;
+const INSIGHT_FIELDS = [[/^evid/i, "evidence"], [/^hip[oó]tese|^hypothesis/i, "hypothesis"], [/^o que refut|^what would/i, "refute"], [/^mudan/i, "change"], [/^economia|^saving/i, "saving"]];
+const INSIGHT_STALE_DAYS = 8;
+
+function insightsProfile() {
+  const cfg = CONFIG.insights || {};
+  const label = cfg.label || "Insights";
+  const separator = label.indexOf(" · ");
+  const archetype = cfg.avatar || "analyst";
+  const titles = ARCHETYPE_TITLES[avatarTheme];
+  const persona = (THEME_NAMES[avatarTheme] || {})[archetype];
+  const title = (titles && (titles[CONFIG.language] || titles.en)[archetype]) || (separator === -1 ? "" : label.slice(separator + 3));
+  return { name: persona || (separator === -1 ? label : label.slice(0, separator)), title, src: `avatars/${avatarTheme}/${archetype}.svg` };
+}
+
+function renderInsightsProfile() {
+  const profile = insightsProfile();
+  const img = document.getElementById("ins-avatar");
+  img.src = profile.src;
+  img.alt = profile.name;
+  document.getElementById("ins-name").textContent = profile.name;
+  document.getElementById("ins-title").textContent = profile.title;
+}
+
+function parseInsights(markdown) {
+  const section = markdown.split(/^## /m).find((part) => /^sugest|^suggest/i.test(part)) || "";
+  return section.split(/^### /m).slice(1).map((block) => {
+    const lines = block.split("\n");
+    const title = lines.shift().replace(/^\d+\.\s*/, "").replace(/`/g, "").trim();
+    const fields = [];
+    lines.forEach((line) => {
+      const match = line.match(/^\s*-\s+\*\*(.+?)\*\*\s*(.*)$/);
+      if (match) {
+        const label = match[1].replace(/:\s*$/, "").trim();
+        const known = INSIGHT_FIELDS.find(([re]) => re.test(label));
+        fields.push({ key: known ? known[1] : null, label, text: match[2] });
+      } else if (fields.length && line.trim()) fields[fields.length - 1].text += " " + line.trim();
+    });
+    fields.forEach((f) => { f.text = f.text.replace(/`/g, "").replace(/\*\*/g, "").trim(); });
+    return { title, fields };
+  }).filter((item) => item.title);
+}
+
+function renderInsights(d) {
+  insightsData = d;
+  const meta = document.getElementById("ins-meta");
+  const list = document.getElementById("ins-list");
+  const foot = document.getElementById("ins-foot");
+  foot.replaceChildren(t("insightsRun") + " ", el("code", "", "/insights-agent"));
+  if (!d.date) {
+    meta.replaceChildren();
+    list.replaceChildren(el("p", "usage-empty", t("insightsEmpty")));
+    return;
+  }
+  const days = Math.max(0, Math.floor((Date.now() - d.mtime) / 86400000));
+  const latest = d.date === d.dates[0];
+  const stale = latest && days >= INSIGHT_STALE_DAYS;
+  meta.className = "ins-meta" + (stale ? " stale" : "");
+  const label = el("span", "ins-age", `${t("insightsReport")} ${d.date} · ${t("insightsAge", days)}${stale ? " · " + t("insightsStale") : ""}`);
+  const nodes = [label];
+  if (d.dates.length > 1) {
+    const select = document.createElement("select");
+    d.dates.forEach((date) => select.append(new Option(date, date)));
+    select.value = d.date;
+    select.onchange = () => { insightsDate = select.value === d.dates[0] ? null : select.value; loadInsights(); };
+    nodes.push(select);
+  }
+  meta.replaceChildren(...nodes);
+  const items = parseInsights(d.markdown);
+  if (!items.length) { list.replaceChildren(el("p", "usage-empty", t("insightsNone"))); return; }
+  const labels = t("insightsFields");
+  const open = new Set([...list.querySelectorAll("details[open]")].map((node) => node.dataset.title));
+  list.replaceChildren(...items.map((item, index) => {
+    const details = el("details", "ins-item");
+    details.dataset.title = item.title;
+    if (open.has(item.title)) details.open = true;
+    const saving = item.fields.find((f) => f.key === "saving");
+    const heading = el("span");
+    heading.append(item.title);
+    if (saving) heading.append(el("span", "ins-saving", saving.text));
+    const summary = el("summary");
+    summary.append(el("span", "ins-num", String(index + 1)), heading);
+    const done = (d.applied || {})[String(index + 1)];
+    if (done && done.length) {
+      details.classList.add("applied");
+      const check = el("span", "ins-check", "✓ " + t("insightsApplied"));
+      check.title = done.map((h) => h.file).join("\n");
+      summary.append(check);
+    }
+    const body = el("dl", "ins-body");
+    item.fields.filter((f) => f.key !== "saving").forEach((f) => {
+      body.append(el("dt", "", (f.key && labels[f.key]) || f.label), el("dd", "", f.text));
+    });
+    details.append(summary, body);
+    return details;
+  }));
+}
+
+async function loadInsights() {
+  try {
+    const res = await fetch("/api/insights" + (insightsDate ? `?date=${encodeURIComponent(insightsDate)}` : ""));
+    if (res.ok) renderInsights(await res.json());
+  } catch {}
+}
+
+async function loadUsage() {
+  try {
+    const res = await fetch("/api/usage");
+    if (res.ok) renderUsage(await res.json());
+  } catch {}
+  loadInsights();
+}
+
+function showTab(name) {
+  activeTab = name === "tokens" ? "tokens" : "office";
+  try { localStorage.setItem(TAB_KEY, activeTab); } catch {}
+  document.getElementById("view-office").hidden = activeTab !== "office";
+  document.getElementById("view-tokens").hidden = activeTab !== "tokens";
+  document.getElementById("formation").hidden = activeTab !== "office";
+  document.getElementById("clean-sessions").hidden = activeTab !== "office";
+  document.querySelectorAll(".tabs button").forEach((button) => button.classList.toggle("active", button.dataset.tab === activeTab));
+  if (activeTab === "tokens") loadUsage();
+  else layout();
+}
+
+function setupTabs() {
+  document.querySelectorAll(".tabs button").forEach((button) => {
+    button.textContent = t(button.dataset.tab === "tokens" ? "tabTokens" : "tabOffice");
+    button.onclick = () => showTab(button.dataset.tab);
+  });
+  const refilter = () => { if (usageData) renderUsageTasks(usageData); };
+  document.getElementById("task-role").onchange = refilter;
+  document.getElementById("task-query").oninput = refilter;
+  setInterval(() => { if (activeTab === "tokens") loadUsage(); }, 10000);
+  let saved = "office";
+  try { saved = localStorage.getItem(TAB_KEY) || "office"; } catch {}
+  showTab(saved);
 }
 
 function fly(role, back) {
@@ -964,6 +1647,40 @@ async function openRoleInfo(role, label) {
 }
 document.getElementById("role-info-close").onclick = () => document.getElementById("role-info").close();
 
+function renderBoxes(desk, role, list) {
+  const boxes = desk.querySelector(".boxes");
+  if (!boxes) return;
+  const shown = list.filter((s) => {
+    const st = normalize(s.status, s.busy);
+    return (st === "blocked" && s.waiting) || (st === "working" && s.activity);
+  }).slice(0, 3);
+  const signature = shown.map((s) => [s.id, normalize(s.status, s.busy), s.activity, JSON.stringify(s.waiting)].join("|")).join("\n");
+  if (boxes.dataset.signature === signature) return;
+  boxes.dataset.signature = signature;
+  boxes.replaceChildren(...shown.map((s) => {
+    const blocked = normalize(s.status, s.busy) === "blocked";
+    const box = el("div", "statusbox" + (blocked ? " waiting" : ""));
+    box.title = s.name;
+    box.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    const who = el("div", "who");
+    who.append(el("b"), el("span", "", blocked ? t("blocked") : t("working")));
+    box.append(who, el("div", "text", blocked ? s.waiting.question || s.waiting.tool : s.activity));
+    if (blocked) {
+      const options = el("div", "options");
+      const labels = s.waiting.options && s.waiting.options.length ? s.waiting.options : [t("clickToAnswer")];
+      labels.forEach((label) => {
+        const button = el("button", "", label);
+        button.type = "button";
+        button.title = t("clickToAnswer");
+        button.addEventListener("click", (ev) => { ev.stopPropagation(); openSession(role, s.id); });
+        options.append(button);
+      });
+      box.append(options);
+    }
+    return box;
+  }));
+}
+
 function renderDesks(sessions) {
   lastSessions = sessions;
   const byRole = {};
@@ -991,6 +1708,7 @@ function renderDesks(sessions) {
       sub.className = "sub";
       sub.textContent = list.length ? t("activeCount", active, list.length) : t("free");
     }
+    renderBoxes(desk, role, list);
     const chips = desk.querySelector(".chips");
     const existing = new Map([...chips.children].map((c) => [c.dataset.id, c]));
     const keep = new Set();
@@ -1001,7 +1719,7 @@ function renderDesks(sessions) {
       if (!chip) { chip = el("div", "chip"); chip.dataset.id = s.id; chip.append(el("b"), el("span"), el("em", "tok"), el("div", "badges")); }
       chip.className = "chip " + st;
       chip.title = `${s.name} · ${t(st)} · claude attach ${s.id}\n${describeTokens(s)}`;
-      chip.querySelector("span").textContent = s.name.slice(role.length + 1);
+      chip.querySelector("span").textContent = s.task != null ? s.task : s.name;
       chip.querySelector(".tok").textContent = [s.tokens ? "≈" + formatTokens(costTokens(s.tokens)) : "", elapsedOf(s)].filter(Boolean).join(" · ");
       renderBadges(chip.querySelector(".badges"), s);
       if (chips.children[i] !== chip) chips.insertBefore(chip, chips.children[i] || null);
@@ -1211,7 +1929,8 @@ async function boot() {
   document.getElementById("title").textContent = t("title");
   document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
   document.getElementById("meta").replaceChildren(el("span", "dot"), t("connecting"));
-  try { const saved = localStorage.getItem(THEME_KEY); avatarTheme = THEMES[saved] ? saved : (THEMES[CONFIG.theme] ? CONFIG.theme : "rpg"); } catch { avatarTheme = CONFIG.theme || "rpg"; }
+  avatarTheme = loadAvatarTheme();
+  positions = loadPositions();
   const initials = (label) => label.split(/[\s·]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const orchestrator = CONFIG.orchestrator || {};
   deskMeta.orchestrator = { label: orchestrator.label || "Orchestrator", initials: orchestrator.initials || "OR", avatar: orchestrator.avatar || "leader" };
@@ -1220,11 +1939,14 @@ async function boot() {
   const known = new Set(["orchestrator", ...roles]);
   Object.keys(positions).forEach((key) => { if (!known.has(key)) delete positions[key]; });
   setupControls();
+  renderInsightsProfile();
   document.getElementById("clean-sessions").onclick = onCleanClick;
   renderCleanButton([]);
   boss = buildDesk("orchestrator", true);
   roles.forEach((role) => (desks[role] = buildDesk(role, false)));
+  applyScene();
   layout();
+  setupTabs();
   window.addEventListener("resize", () => layout());
   tick();
   setInterval(tick, 2000);
