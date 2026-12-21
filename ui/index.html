@@ -63,7 +63,9 @@ header.top .tools { justify-self: end; }
 .filtered-out { display: none !important; }
 header .meta { color: var(--muted); font-size: 12px; }
 header .tools { display: flex; align-items: baseline; gap: 12px; }
-#formation, #avatar-theme { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+#clean-sessions.armed { color: var(--blocked); border-color: var(--blocked); }
+#clean-sessions:disabled { cursor: not-allowed; opacity: .45; }
+#formation, #avatar-theme, #clean-sessions { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: 12px; }
 header .meta .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--done); margin-right: 6px; vertical-align: middle; }
 header .meta.stale .dot { background: var(--blocked); }
 main {
@@ -131,8 +133,8 @@ main {
 .chip.working b { background: var(--working); }
 .chip.blocked b { background: var(--blocked); }
 .chip.done b { background: var(--done); }
-.chip span { overflow: hidden; text-overflow: ellipsis; }
-.chip { flex-wrap: wrap; row-gap: 2px; }
+.chip span { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.chip { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
 .chip .badges { flex: 0 0 100%; min-width: 0; display: flex; gap: 4px; padding-left: 13px; }
 .badge { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 9.5px; line-height: 1.5; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--muted); }
 .badge[class*="effort-"] { flex: none; }
@@ -140,7 +142,7 @@ main {
 .badge.effort-medium { color: var(--working); }
 .badge.effort-high, .badge.effort-xhigh, .badge.effort-max { color: var(--blocked); }
 .chip.done .tok { color: var(--done); }
-.chip .tok { margin-left: auto; flex: none; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip .tok { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .desk .tokens { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; min-height: 15px; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
@@ -223,6 +225,7 @@ dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-
   <div class="tools">
     <select id="formation"></select>
     <select id="avatar-theme"></select>
+    <button id="clean-sessions" disabled></button>
     <div class="meta" id="meta"><span class="dot"></span></div>
   </div>
 </header>
@@ -266,7 +269,10 @@ const STRINGS = {
     working: "working", blocked: "waiting for you", done: "done", idle: "idle",
     connecting: "connecting…", updated: "updated", offline: "server offline (run: office start)",
     formations: "formations…", avatars: "avatars", formationTitle: "Arrange the desks", themeTitle: "Avatar theme",
-    dispatched: "Dispatched", handoff: "Handoff", archived: "Archived", opened: "Opened",
+    dispatched: "Dispatched", handoff: "Handoff", archived: "Archived", opened: "Opened", cleaned: "Cleaned",
+    cleanSessions: "clean sessions", cleaning: "cleaning…", cleanConfirm: (n) => `remove ${n}?`,
+    cleanTitle: (n) => `remove ${n} stopped/done session(s) from claude agents; active ones stay`, cleanNone: "no stopped sessions to clean",
+    cleanedCount: (n) => `${n} session(s)`, cleanResult: (r, k) => `${r} removed` + (k ? `, ${k} active kept` : ""), cleanFailed: (names) => `failed: ${names}`,
     noEvents: "No events yet. They show up when the orchestrator dispatches something.",
     noTasks: "No tasks in", archive: "archive", confirm: "confirm?", activeTask: "a session for this task is still active",
     moveToArchive: "move to _archive/", waitingHandoffs: "waiting for handoffs…", cannotOpen: "Could not open.",
@@ -276,7 +282,9 @@ const STRINGS = {
     referencedSkills: "referenced skills", noSkills: "No skills referenced by this agent.", loading: "loading…",
     noDescription: "no description", noDefinition: "Agent definition not found.", restart: "restart the office server",
     tokens: "tokens", noTranscript: "transcript not found", input: "input", cacheWrite: "cache write",
-    cacheRead: "cache read", output: "output", context: "current context", subagents: (n) => `includes ${n} subagent(s)`,
+    cacheRead: "cache read", output: "output", context: "current context", ctx: "ctx",
+    weighted: "cost-weighted tokens (input-equivalent)", raw: "raw sum",
+    weights: "weights: input 1 · cache write 5m 1.25 / 1h 2 · cache read 0.1 · output 5", subagents: (n) => `includes ${n} subagent(s)`,
   },
   "pt-BR": {
     title: "Escritório de Agentes", legend: "Legenda", timeline: "Linha do tempo", tasks: "Tarefas e handoffs", close: "fechar",
@@ -284,7 +292,10 @@ const STRINGS = {
     working: "trabalhando", blocked: "esperando você", done: "concluído", idle: "parado",
     connecting: "conectando…", updated: "atualizado", offline: "servidor fora do ar (rode: office start)",
     formations: "formações…", avatars: "avatares", formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
-    dispatched: "Despachou", handoff: "Handoff", archived: "Arquivou", opened: "Abriu",
+    dispatched: "Despachou", handoff: "Handoff", archived: "Arquivou", opened: "Abriu", cleaned: "Limpou",
+    cleanSessions: "limpar sessões", cleaning: "limpando…", cleanConfirm: (n) => `remover ${n}?`,
+    cleanTitle: (n) => `remove ${n} sessão(ões) paradas/concluídas do claude agents; as ativas ficam`, cleanNone: "nenhuma sessão parada para limpar",
+    cleanedCount: (n) => `${n} sessão(ões)`, cleanResult: (r, k) => `${r} removida(s)` + (k ? `, ${k} ativa(s) mantida(s)` : ""), cleanFailed: (names) => `falhou: ${names}`,
     noEvents: "Sem eventos ainda. Eles aparecem quando o orquestrador despachar algo.",
     noTasks: "Nenhuma tarefa em", archive: "arquivar", confirm: "confirmar?", activeTask: "há sessão ativa dessa tarefa",
     moveToArchive: "mover para _archive/", waitingHandoffs: "aguardando handoffs…", cannotOpen: "Não foi possível abrir.",
@@ -294,7 +305,9 @@ const STRINGS = {
     referencedSkills: "skills citadas", noSkills: "Nenhuma skill citada no agente.", loading: "carregando…",
     noDescription: "sem descrição", noDefinition: "Definição do agente não encontrada.", restart: "reinicie o servidor do escritório",
     tokens: "tokens", noTranscript: "transcrição não encontrada", input: "entrada", cacheWrite: "cache escrito",
-    cacheRead: "cache lido", output: "saída", context: "contexto atual", subagents: (n) => `inclui ${n} subagent(s)`,
+    cacheRead: "cache lido", output: "saída", context: "contexto atual", ctx: "ctx",
+    weighted: "tokens ponderados pelo custo (equivalente em entrada)", raw: "soma bruta",
+    weights: "pesos: entrada 1 · cache escrito 5m 1,25 / 1h 2 · cache lido 0,1 · saída 5", subagents: (n) => `inclui ${n} subagent(s)`,
   },
 };
 
@@ -689,8 +702,22 @@ function formatTokens(n) {
   return (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + "M";
 }
 
+function costTokens(tk) {
+  return tk.weighted ?? tk.total;
+}
+
 function sumTokens(list) {
-  return list.reduce((acc, s) => acc + (s.tokens ? s.tokens.total : 0), 0);
+  return list.reduce((acc, s) => acc + (s.tokens ? costTokens(s.tokens) : 0), 0);
+}
+
+function maxContext(list) {
+  return list.reduce((acc, s) => Math.max(acc, s.tokens ? s.tokens.context || 0 : 0), 0);
+}
+
+function deskTokensLine(list) {
+  if (!list.length || !CONFIG.tokens) return "";
+  const context = maxContext(list);
+  return `≈${formatTokens(sumTokens(list))} ${t("tokens")}` + (context ? ` · ${t("ctx")} ${formatTokens(context)}` : "");
 }
 
 function describeTokens(s) {
@@ -698,7 +725,8 @@ function describeTokens(s) {
   if (!tk) return `${s.name}: ${t("noTranscript")}`;
   const n = (v) => v.toLocaleString(CONFIG.language);
   return [
-    `${s.name}: ${n(tk.total)} ${t("tokens")}`,
+    `${s.name}: ≈${n(costTokens(tk))} ${t("tokens")}${tk.weighted != null ? " · " + t("weighted") : ""}`,
+    `${t("raw")} ${n(tk.total)}${tk.weighted != null ? " · " + t("weights") : ""}`,
     `${t("input")} ${n(tk.input)} · ${t("cacheWrite")} ${n(tk.cacheWrite)} · ${t("cacheRead")} ${n(tk.cacheRead)} · ${t("output")} ${n(tk.output)}`,
     `${t("context")} ${n(tk.context)}${tk.model ? " · " + tk.model : ""}${tk.subagents ? " · " + t("subagents", tk.subagents) : ""}`,
   ].join("\n");
@@ -709,6 +737,7 @@ function describe(ev) {
   if (ev.type === "handoff") return [t("handoff"), `${ev.file} (${ev.status})`];
   if (ev.type === "archive") return [t("archived"), ev.slug];
   if (ev.type === "open") return [t("opened"), ev.session];
+  if (ev.type === "clean") return [t("cleaned"), t("cleanedCount", ev.count)];
   return [t(normalize(ev.to)), ev.session];
 }
 
@@ -956,13 +985,13 @@ function renderDesks(sessions) {
       chip.className = "chip " + st;
       chip.title = `${s.name} · ${t(st)} · claude attach ${s.id}\n${describeTokens(s)}`;
       chip.querySelector("span").textContent = s.name.slice(role.length + 1);
-      chip.querySelector(".tok").textContent = [s.tokens ? formatTokens(s.tokens.total) : "", elapsedOf(s)].filter(Boolean).join(" · ");
+      chip.querySelector(".tok").textContent = [s.tokens ? "≈" + formatTokens(costTokens(s.tokens)) : "", elapsedOf(s)].filter(Boolean).join(" · ");
       renderBadges(chip.querySelector(".badges"), s);
       if (chips.children[i] !== chip) chips.insertBefore(chip, chips.children[i] || null);
     });
     existing.forEach((chip, id) => { if (!keep.has(id)) chip.remove(); });
     const tokensLine = desk.querySelector(".tokens");
-    tokensLine.textContent = list.length && CONFIG.tokens ? `${formatTokens(sumTokens(list))} ${t("tokens")}` : "";
+    tokensLine.textContent = deskTokensLine(list);
     tokensLine.title = list.map(describeTokens).join("\n\n");
     const wire = wires.querySelector(`[data-role="${role}"]`);
     if (wire) wire.setAttribute("class", "wire" + (deskState === "working" ? " live" : deskState === "blocked" ? " wait" : ""));
@@ -971,7 +1000,7 @@ function renderDesks(sessions) {
   boss.className = "desk boss" + (anyActive ? " working" : "");
   boss.querySelector(".sub").textContent = anyActive ? t("supervising") : t("noActive");
   const bossTokens = boss.querySelector(".tokens");
-  bossTokens.textContent = lastOrchestrators.length && CONFIG.tokens ? `${formatTokens(sumTokens(lastOrchestrators))} ${t("tokens")}` : "";
+  bossTokens.textContent = deskTokensLine(lastOrchestrators);
   bossTokens.title = lastOrchestrators.map(describeTokens).join("\n\n");
 }
 
@@ -1035,6 +1064,54 @@ function animateNew(events) {
   });
 }
 
+let cleanArmed = false;
+let cleanTimer = null;
+let cleanRunning = false;
+let cleanResult = null;
+let cleanSessionsSeen = [];
+
+function cleanableCount(sessions) {
+  return sessions.filter((s) => (s.provider || "claude") === "claude" && !(s.status === "working" || s.status === "blocked" || s.busy)).length;
+}
+
+function renderCleanButton(sessions) {
+  cleanSessionsSeen = sessions;
+  const btn = document.getElementById("clean-sessions");
+  const idle = cleanableCount(sessions);
+  btn.className = cleanArmed ? "armed" : "";
+  if (cleanRunning) { btn.textContent = t("cleaning"); btn.disabled = true; return; }
+  btn.disabled = idle === 0 && !cleanResult;
+  btn.textContent = cleanArmed ? t("cleanConfirm", idle) : cleanResult || t("cleanSessions");
+  btn.title = idle ? t("cleanTitle", idle) : t("cleanNone");
+}
+
+async function cleanSessions() {
+  cleanArmed = false;
+  clearTimeout(cleanTimer);
+  cleanRunning = true;
+  renderCleanButton(cleanSessionsSeen);
+  try {
+    const res = await fetch("/api/clean-sessions", { method: "POST", headers: { "X-Office": "1" } });
+    const body = await res.json();
+    cleanResult = t("cleanResult", body.removed, body.kept) + (body.failed.length ? " · " + t("cleanFailed", body.failed.join(", ")) : "");
+  } catch (err) {
+    cleanResult = t("error");
+  }
+  cleanRunning = false;
+  cleanTimer = setTimeout(() => { cleanResult = null; renderCleanButton(cleanSessionsSeen); }, 5000);
+  await tick();
+}
+
+function onCleanClick() {
+  if (cleanRunning) return;
+  if (cleanArmed) { cleanSessions(); return; }
+  cleanResult = null;
+  cleanArmed = true;
+  clearTimeout(cleanTimer);
+  cleanTimer = setTimeout(() => { cleanArmed = false; renderCleanButton(cleanSessionsSeen); }, 3000);
+  renderCleanButton(cleanSessionsSeen);
+}
+
 async function tick() {
   const meta = document.getElementById("meta");
   try {
@@ -1047,6 +1124,7 @@ async function tick() {
     renderDesks(data.sessions);
     renderFeed(data.events);
     renderTasks(data.tasks, data.sessions);
+    renderCleanButton(data.sessions);
     animateNew(data.events);
     meta.className = "meta";
     meta.replaceChildren(el("span", "dot"), `${t("updated")} ${clock(data.updatedAt)}`);
@@ -1079,6 +1157,8 @@ async function boot() {
   const known = new Set(["orchestrator", ...roles]);
   Object.keys(positions).forEach((key) => { if (!known.has(key)) delete positions[key]; });
   setupControls();
+  document.getElementById("clean-sessions").onclick = onCleanClick;
+  renderCleanButton([]);
   boss = buildDesk("orchestrator", true);
   roles.forEach((role) => (desks[role] = buildDesk(role, false)));
   layout();
