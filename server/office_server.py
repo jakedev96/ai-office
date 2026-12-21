@@ -57,6 +57,9 @@ class Config:
         self.office_dir = expand(raw.get("officeDir", ".office"), self.workspace)
         self.events_file = self.office_dir / "events.jsonl"
         self.usage_file = self.office_dir / "usage.jsonl"
+        self.history_file = self.office_dir / "events-history.jsonl"
+        self.history_days = int(raw.get("eventsHistoryDays", 30))
+        self.events_limit = int(raw.get("eventsLimit", 1500))
         self.usage_backfill_days = int(raw.get("usageBackfillDays", 30))
         self.archive_dir = self.office_dir / "_archive"
         self.port = int(os.environ.get("OFFICE_PORT") or raw.get("port", 4777))
@@ -70,6 +73,8 @@ class Config:
         self.terminal = raw.get("terminal") or []
         self.roles = raw.get("roles", [])
         self.role_keys = [role["key"] for role in self.roles]
+        self.stages = [{"role": r["role"], "match": re.compile(r["match"], re.IGNORECASE)} for r in raw.get("stages", [])]
+        self.stage_hours = float(raw.get("stageHours", 6))
         self.orchestrator = raw.get("orchestrator", {})
         self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
         self.agent_dirs = [expand(d, self.workspace) for d in raw.get("agentDirs", [".claude/agents", "~/.claude/agents"])]
@@ -121,8 +126,63 @@ def skill_matches(name):
     return name == CONFIG.orchestrator_skill or name.endswith(":" + CONFIG.orchestrator_skill)
 
 
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+ACTION_TEXT = {
+    "pt": {"edit": "Editando", "read": "Lendo", "search": "Buscando no código", "run": "Rodando um comando",
+           "agent": "Subagente:", "skill": "Skill", "web": "Pesquisando na web", "call": "Chamando", "tasks": "Atualizando tarefas"},
+    "en": {"edit": "Editing", "read": "Reading", "search": "Searching the code", "run": "Running a command",
+           "agent": "Subagent:", "skill": "Skill", "web": "Searching the web", "call": "Calling", "tasks": "Updating tasks"},
+}
+
+
+def describe_action(block):
+    """Short, safe label for a tool call: file basenames and human descriptions only, never command text."""
+    words = ACTION_TEXT["pt" if CONFIG.language.startswith("pt") else "en"]
+    name = block.get("name") or ""
+    data = block.get("input") or {}
+    target = os.path.basename(str(data.get("file_path") or data.get("notebook_path") or ""))
+    if name in EDIT_TOOLS:
+        return f"{words['edit']} {target}".strip()
+    if name == "Read":
+        return f"{words['read']} {target}".strip()
+    if name in ("Grep", "Glob"):
+        return words["search"]
+    if name == "Bash":
+        return str(data.get("description") or words["run"])[:90]
+    if name in ("Agent", "Task"):
+        return f"{words['agent']} {str(data.get('description') or data.get('subagent_type') or '')[:80]}".strip()
+    if name == "Skill":
+        return f"{words['skill']} {data.get('skill', '')}".strip()
+    if name in ("WebFetch", "WebSearch"):
+        return words["web"]
+    if name.startswith("mcp__"):
+        return f"{words['call']} {name.split('__')[-1]}"
+    if name.startswith("Task") or name == "TodoWrite":
+        return words["tasks"]
+    return name
+
+
+def stage_for(label):
+    """Map a skill name (or "@edit" for file edits) to a configured stage desk."""
+    for stage in CONFIG.stages:
+        if stage["match"].search(label):
+            return stage["role"]
+    return None
+
+
+BURST_GAP_MS = 10 * 60 * 1000
+MIN_BURST_MS = 30 * 1000
+
+
 class TranscriptUsage:
     def __init__(self):
+        self.stage_marks = {}
+        self.last_action = None
+        self.last_action_at = 0
+        self.stage_log = []
+        self.bursts = []
+        self.custom_title = None
+        self.ai_title = None
         self.offset = 0
         self.by_message = {}
         self.last_context = 0
@@ -161,6 +221,12 @@ class TranscriptUsage:
         kind = entry.get("type")
         if self.agent_name is None and entry.get("agentName"):
             self.agent_name = entry["agentName"]
+        if kind == "custom-title":
+            self.custom_title = entry.get("customTitle") or self.custom_title
+        elif kind == "ai-title":
+            self.ai_title = entry.get("aiTitle") or self.ai_title
+        elif kind in ("user", "assistant"):
+            self.note_activity(codex_source.iso_ms(entry.get("timestamp")))
         if kind == "agent-setting":
             self.agent_setting = entry.get("agentSetting")
             return
@@ -170,6 +236,7 @@ class TranscriptUsage:
                 for name in re.findall(r"<command-name>/?([^<]+)</command-name>", content):
                     if skill_matches(name.strip()):
                         self.loaded_orchestrator = True
+                    self.mark_stage(name.strip(), entry.get("timestamp"))
             return
         if kind != "assistant":
             return
@@ -191,12 +258,39 @@ class TranscriptUsage:
                 self.first_at = self.first_at or stamp
                 self.last_at = stamp
             self.model = message.get("model") or self.model
+        for block in message.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                tool = block.get("name")
+                self.last_action = describe_action(block)
+                self.last_action_at = codex_source.iso_ms(entry.get("timestamp")) or self.last_action_at
+                label = str((block.get("input") or {}).get("skill", "")) if tool == "Skill" else "@edit" if tool in EDIT_TOOLS else ""
+                if label:
+                    self.mark_stage(label, entry.get("timestamp"))
         if not self.loaded_orchestrator:
             for block in message.get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Skill" \
                         and skill_matches(str((block.get("input") or {}).get("skill", ""))):
                     self.loaded_orchestrator = True
                     break
+
+    def note_activity(self, at):
+        if not at:
+            return
+        if self.bursts and at - self.bursts[-1][1] <= BURST_GAP_MS:
+            self.bursts[-1][1] = max(self.bursts[-1][1], at)
+        else:
+            self.bursts.append([at, at])
+
+    def mark_stage(self, label, stamp):
+        stage = stage_for(label) if CONFIG.stages else None
+        at = codex_source.iso_ms(stamp)
+        if stage and at:
+            self.stage_marks[stage] = max(self.stage_marks.get(stage, 0), at)
+            if not self.stage_log or self.stage_log[-1][1] != stage:
+                self.stage_log.append((at, stage))
+
+    def title(self):
+        return self.custom_title or self.agent_name or self.ai_title
 
     def is_orchestrator(self):
         return self.agent_setting == "orchestrator" or self.loaded_orchestrator
@@ -284,6 +378,49 @@ def session_tokens(path):
     }
 
 
+def stage_marks_of(path):
+    marks = dict(usage_of(path).stage_marks)
+    sub_dir = path.with_suffix("") / "subagents"
+    if sub_dir.is_dir():
+        for sub_path in sub_dir.glob("*.jsonl"):
+            for stage, at in usage_of(sub_path).stage_marks.items():
+                marks[stage] = max(marks.get(stage, 0), at)
+    return marks
+
+
+def last_action_of(path):
+    best = (usage_of(path).last_action_at, usage_of(path).last_action)
+    sub_dir = path.with_suffix("") / "subagents"
+    if sub_dir.is_dir():
+        for sub_path in sub_dir.glob("*.jsonl"):
+            tracker = usage_of(sub_path)
+            if tracker.last_action and tracker.last_action_at > best[0]:
+                best = (tracker.last_action_at, tracker.last_action)
+    return best[1]
+
+
+def stage_sessions(entry, path):
+    """One synthetic desk session per gstack stage an orchestrator session touched recently."""
+    if not CONFIG.stages or path is None:
+        return []
+    cutoff = (time.time() - CONFIG.stage_hours * 3600) * 1000
+    marks = {stage: at for stage, at in stage_marks_of(path).items() if at >= cutoff}
+    if not marks:
+        return []
+    current_stage = max(marks, key=marks.get)
+    out = []
+    for stage, at in marks.items():
+        live = stage == current_stage
+        status = ("working" if entry["busy"] else "idle") if live else "done"
+        out.append({
+            "id": f"{entry['id']}:{stage}", "name": f"{stage}-{entry['name']}", "role": stage, "status": status,
+            "busy": live and entry["busy"], "startedAt": at, "tokens": None, "provider": "stage",
+            "effort": None, "lastActiveAt": at, "doing": entry.get("doing") if live else None,
+            "turnStartedAt": at if live and entry["busy"] else None,
+        })
+    return out
+
+
 def role_effort(role):
     definition = agent_definition(role)
     return front_matter_field(read_text(definition), "effort") or None if definition else None
@@ -300,6 +437,7 @@ def read_sessions():
         return None
     sessions = []
     orchestrators = []
+    stage_inputs = []
     for item in raw:
         name = item.get("name") or ""
         role = role_of(name)
@@ -322,7 +460,11 @@ def read_sessions():
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
         elif path and usage_of(path).is_orchestrator():
+            entry["doing"] = last_action_of(path) if entry["busy"] else None
             orchestrators.append({**entry, "role": "orchestrator"})
+            stage_inputs.append((entry, path))
+    for entry, path in stage_inputs:
+        sessions += stage_sessions(entry, path)
     if CONFIG.codex.get("enabled"):
         extra = codex_source.read_codex(CONFIG.codex)
         sessions += [s for s in extra["sessions"] if s["role"] in CONFIG.role_keys]
@@ -534,16 +676,69 @@ def append_event(event):
         fh.write(json.dumps(event, ensure_ascii=False) + "\n")
 
 
-def load_events(limit=200):
-    if not CONFIG.events_file.exists():
+def read_event_file(path, limit):
+    if not path.exists():
         return []
     events = []
-    for line in read_text(CONFIG.events_file).splitlines()[-limit:]:
+    for line in read_text(path).splitlines()[-limit:]:
         try:
             events.append(json.loads(line))
         except json.JSONDecodeError:
             continue
     return events
+
+
+def load_events(limit=None):
+    limit = limit or CONFIG.events_limit
+    events = read_event_file(CONFIG.history_file, limit) + read_event_file(CONFIG.events_file, limit)
+    events.sort(key=lambda ev: ev.get("at") or 0)
+    return events[-limit:]
+
+
+def history_events(tracker, subagent_trackers, since, now):
+    name = tracker.title() or "sessão"
+    out = []
+    for start, end in tracker.bursts:
+        if end < since or end - start < MIN_BURST_MS:
+            continue
+        out.append({"at": start, "type": "status", "session": name, "role": "orchestrator", "from": "idle", "to": "working"})
+        if end < now - BURST_GAP_MS:
+            out.append({"at": end, "type": "status", "session": name, "role": "orchestrator", "from": "working", "to": "idle"})
+    log = sorted([*tracker.stage_log, *[mark for sub in subagent_trackers for mark in sub.stage_log]])
+    last = None
+    for at, stage in log:
+        if stage != last and at >= since:
+            out.append({"at": at, "type": "dispatch", "session": f"{stage}-{name}", "role": stage})
+        last = stage
+    return out
+
+
+def backfill_events(days):
+    """Rebuild a history of orchestrator activity from Claude transcripts (regenerated on every start)."""
+    now = time.time() * 1000
+    since = now - days * 86400 * 1000
+    events = []
+    for path in PROJECTS_DIR.glob("*/*.jsonl"):
+        try:
+            if path.stat().st_mtime * 1000 < since:
+                continue
+        except OSError:
+            continue
+        tracker = usage_of(path)
+        if not tracker.is_orchestrator():
+            continue
+        sub_dir = path.with_suffix("") / "subagents"
+        subs = [usage_of(p) for p in sub_dir.glob("*.jsonl")] if sub_dir.is_dir() else []
+        events += history_events(tracker, subs, since, now)
+    live = read_event_file(CONFIG.events_file, CONFIG.events_limit * 4)
+    near = {(ev.get("session"), ev.get("to") or ev.get("type")): [] for ev in live}
+    for ev in live:
+        near[(ev.get("session"), ev.get("to") or ev.get("type"))].append(ev.get("at") or 0)
+    events = [ev for ev in events
+              if not any(abs(at - ev["at"]) < 180000 for at in near.get((ev["session"], ev.get("to") or ev["type"]), []))]
+    events.sort(key=lambda ev: ev["at"])
+    CONFIG.office_dir.mkdir(parents=True, exist_ok=True)
+    CONFIG.history_file.write_text("".join(json.dumps(ev, ensure_ascii=False) + "\n" for ev in events), encoding="utf-8")
 
 
 def diff_and_record(sessions, tasks, first_run):
@@ -596,13 +791,16 @@ def update_activity(sessions, now):
 def tracked_agents(snapshot):
     """Sessions plus Codex root threads: a plain Codex chat (no subagents) still feeds timeline and timer."""
     roots = [o for o in snapshot["orchestrators"] if o.get("provider") == "codex"]
-    return snapshot["sessions"] + roots
+    claude_roots = [{**o, "status": "working" if o["busy"] else "idle"}
+                    for o in snapshot["orchestrators"] if o.get("provider") != "codex"]
+    return snapshot["sessions"] + roots + claude_roots
 
 
 def poller():
     first_run = True
     if CONFIG.tokens:
         backfill_usage(CONFIG.usage_backfill_days)
+    backfill_events(CONFIG.history_days)
     while True:
         snapshot = read_sessions()
         tasks = read_tasks()
@@ -610,7 +808,7 @@ def poller():
             if snapshot is not None:
                 agents = tracked_agents(snapshot)
                 diff_and_record(agents, tasks, first_run)
-                update_activity(agents, time.time() * 1000)
+                update_activity([a for a in agents if a.get("provider") != "stage"], time.time() * 1000)
                 current["sessions"] = snapshot["sessions"]
                 current["orchestrators"] = snapshot["orchestrators"]
                 if CONFIG.tokens:
