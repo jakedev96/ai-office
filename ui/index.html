@@ -141,16 +141,11 @@ main {
   #view-office { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   #view-office .stage { height: auto; min-height: 0; }
   #view-office aside { position: static; max-height: none; min-height: 0; }
-  #view-tokens { flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  #view-tokens .usage-layout { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-  #view-tokens .usage { min-height: 0; }
-  #view-tokens .kpis, #view-tokens .usage > .card, #view-tokens .usage-note { flex: none; }
-  #view-tokens .chart { height: clamp(70px, 16vh, 200px); }
-  #view-tokens .usage-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-  #view-tokens .usage-grid .card { min-height: 0; overflow-y: auto; }
-  #view-tokens .usage-grid .row { padding: 3px 0; }
-  #view-tokens .usage-grid h2.spaced { margin-top: 10px; }
-  #view-tokens .insights-side { position: static; max-height: none; min-height: 0; }
+  #view-tokens { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  #view-tokens .usage-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #view-tokens .usage { min-height: 0; overflow-y: auto; }
+  #view-tokens .kpis, #view-tokens .viz-grid { flex: none; }
+  #view-tokens .insights-side { position: relative; max-height: none; min-height: 0; }
 }
 .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wire { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 6; fill: none; }
@@ -425,7 +420,7 @@ header .brand { display: flex; align-items: baseline; gap: 18px; }
 .usage-main { display: block; }
 .usage-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .insights-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 16px; max-height: calc(100vh - 24px); overflow: auto; }
-@media (max-width: 1100px) { .usage-layout { grid-template-columns: 1fr; } .insights-side { position: static; max-height: none; } }
+@media (max-width: 1100px) { .usage-layout { grid-template-columns: 1fr; } .insights-side { position: relative; top: 0; max-height: none; } }
 .ins-profile { display: flex; gap: 12px; align-items: center; }
 .ins-avatar { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; border: 1px solid var(--line); background: var(--surface-2); flex: none; }
 .ins-profile b { display: block; font-size: 14px; }
@@ -467,9 +462,55 @@ header .brand { display: flex; align-items: baseline; gap: 18px; }
 .range-card .box .cal:hover { color: var(--ink); }
 .range-card .native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; color-scheme: light dark; }
 .kpi small { color: var(--muted); font-size: 12px; }
-.usage-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
-@media (max-width: 900px) { .usage-grid, .kpis { grid-template-columns: 1fr; } }
-.card h2.spaced { margin-top: 22px; }
+@media (max-width: 900px) { .kpis { grid-template-columns: 1fr; } }
+[data-viz].viz-off { display: none !important; }
+.usage-layout.no-side { grid-template-columns: minmax(0, 1fr); }
+.viz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.viz-bar > span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 4px; }
+.viz-bar button { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); color: var(--muted); border: 1px dashed var(--line); border-radius: 99px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.viz-bar button::before { content: "+"; font-weight: 700; }
+.viz-bar button[aria-pressed="true"] { color: var(--ink); border-style: solid; background: var(--surface-2); }
+.viz-bar button[aria-pressed="true"]::before { content: "\2713"; }
+.viz-bar button:hover, .viz-bar button:focus-visible { color: var(--ink); border-color: var(--wire, var(--ink)); }
+.viz-bar button.viz-all::before, .viz-bar button.viz-default::before { content: none; }
+.viz-grid { display: flex; flex-wrap: wrap; align-items: stretch; gap: 16px; }
+.viz-grid > .card { flex: 1 1 340px; position: relative; }
+.viz-grid > .card.wide { flex-basis: 620px; }
+.viz-grid h2, #insights { padding-right: 30px; }
+.viz-grid h2 { min-height: 18px; }
+.viz-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 10px; padding-right: 30px; }
+.viz-grid .viz-head h2 { margin: 0; padding: 0; }
+.viz-tabs { display: inline-flex; flex: none; padding: 2px; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; }
+.viz-tabs button { background: transparent; color: var(--muted); border: 0; border-radius: 7px; padding: 1px 9px; font: inherit; font-size: 11.5px; cursor: pointer; }
+.viz-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--wire, var(--line)); }
+.viz-tabs button:hover, .viz-tabs button:focus-visible { color: var(--ink); }
+.viz-min { position: absolute; top: 9px; right: 12px; z-index: 2; width: 24px; height: 24px; display: grid; place-items: center; background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.viz-min:hover, .viz-min:focus-visible { color: var(--ink); border-color: var(--line); background: var(--surface-2); }
+#insights > .viz-min { position: absolute; }
+.viz-grid > .card { display: flex; flex-direction: column; }
+.viz-grid > .card > div[id^="viz-"]:not(.legend), .viz-grid > .card > #usage-chart { flex: 1 1 auto; display: flex; flex-direction: column; }
+.viz-grid .chart { flex: 1 0 150px; height: auto; }
+.viz-grid .xaxis, .viz-grid .axis-note, .viz-grid .legend, .viz-grid .viz-note { flex: none; }
+.viz-grid .viz-note { margin-top: 6px; font-size: 11px; }
+.viz-grid .mini-title { margin: 0 0 8px; font-size: 11px; color: var(--muted); }
+.viz-grid .mini-title ~ .mini-title { margin-top: 12px; }
+.viz-grid #viz-counts .chart { flex-basis: 70px; }
+.line-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.line-svg path { vector-effect: non-scaling-stroke; }
+.line-svg .stroke { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.line-svg .area { fill: var(--accent); opacity: .14; }
+.chart .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.chart .dot::after { content: ""; position: absolute; inset: -5px; }
+.chart .dot:hover { transform: scale(1.5); z-index: 2; }
+.chart .col.bar { position: relative; justify-content: flex-start; align-items: center; cursor: default; }
+.chart .col.bar .seg { width: 100%; max-width: 56px; border-radius: 4px 4px 0 0; }
+.chart .col.bar em { font-style: normal; font-size: 10px; color: var(--muted); margin-bottom: 2px; white-space: nowrap; }
+.axis-note { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0 0 46px; font-size: 10px; color: var(--muted); }
+.heat { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 10px; color: var(--muted); }
+.heat b { font-weight: 400; align-self: center; }
+.heat i { display: block; height: 18px; border-radius: 3px; background: var(--surface-2); }
+.heat i.on:hover { outline: 2px solid var(--ink); outline-offset: -1px; }
+.heat span { text-align: left; white-space: nowrap; }
 .chart { position: relative; height: 230px; margin-left: 46px; }
 .chart .gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .chart .gridline span { position: absolute; left: -46px; top: -8px; width: 40px; text-align: right; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -558,9 +599,6 @@ body[data-scene="pixel"] .kpi b, body[data-scene="pixel"] h1 { letter-spacing: .
 .range-card .head { flex-wrap: wrap; row-gap: 4px; }
 .range-card .head .range-chips { flex-wrap: wrap; }
 .nav-opt.theme-card { font-size: 12.5px; }
-#view-tokens .usage-grid .card.compact .row { padding: 2px 0; font-size: 11.5px; }
-#view-tokens .usage-grid .card.compact h2.spaced { margin-top: 6px; }
-#view-tokens .usage-grid .card.compact .compose-legend { gap: 2px; margin-top: 8px; }
 .tip-pop { position: fixed; z-index: 9999; max-width: 320px; padding: 6px 10px; border-radius: 8px; font: inherit; font-size: 12px; line-height: 1.45; white-space: pre-line; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.25); opacity: 0; transition: opacity .12s; }
 .tip-pop.on { opacity: 1; }
 .tselect { position: relative; min-width: 0; }
@@ -918,16 +956,32 @@ body[data-scene="kitchen"] .desk::before { --desk-card-line: color-mix(in srgb, 
   </aside>
 </main>
 <main id="view-tokens" class="usage-main" hidden>
+  <div class="viz-bar" id="viz-bar" role="toolbar"></div>
   <div class="usage-layout">
   <div class="usage">
     <div class="kpis" id="usage-kpis"></div>
-    <div class="card"><h2 data-i18n="usagePerDay"></h2><div id="usage-chart"></div><div class="legend" id="usage-legend"></div></div>
-    <div class="usage-grid">
-      <div class="card"><h2 data-i18n="usageTopTasks"></h2><div class="task-filter"><select id="task-role"></select><input id="task-query" type="search"></div><div id="usage-tasks"></div></div>
-      <div class="card"><h2 data-i18n="usageComposition"></h2><div id="usage-composition"></div><h2 class="spaced" data-i18n="usageByModel"></h2><div id="usage-models"></div></div>
+    <div class="viz-grid">
+      <section class="card wide" data-viz="perDay"><h2 data-i18n="usagePerDay"></h2><div id="usage-chart"></div><div class="legend" id="usage-legend"></div></section>
+      <section class="card" data-viz="agents"><h2 data-i18n="vizAgents"></h2><div id="viz-agents"></div></section>
+      <section class="card wide" data-viz="tasks"><h2 data-i18n="usageTopTasks"></h2><div class="task-filter"><select id="task-role"></select><input id="task-query" type="search"></div><div id="usage-tasks"></div></section>
+      <section class="card" data-viz="composition"><h2 data-i18n="usageComposition"></h2><div id="usage-composition"></div></section>
+      <section class="card" data-viz="models"><h2 data-i18n="usageByModel"></h2><div id="usage-models"></div></section>
+      <section class="card" data-viz="average"><h2 data-i18n="vizAverage"></h2><div id="viz-average"></div></section>
+      <section class="card" data-viz="cumulative"><h2 data-i18n="vizCumulative"></h2><div id="viz-cumulative"></div></section>
+      <section class="card" data-viz="modelDay"><h2 data-i18n="vizModelDay"></h2><div id="viz-model-day"></div><div class="legend roles" id="viz-model-legend"></div></section>
+      <section class="card" data-viz="role"><h2 data-i18n="vizRole"></h2><div id="viz-role"></div></section>
+      <section class="card" data-viz="counts"><h2 data-i18n="vizCounts"></h2><div id="viz-counts"></div></section>
+      <section class="card" data-viz="cache"><h2 data-i18n="vizCache"></h2><div id="viz-cache"></div></section>
+      <section class="card wide" data-viz="heat"><h2 data-i18n="vizHeat"></h2><div id="viz-heat"></div></section>
+      <section class="card" data-viz="hour"><h2 data-i18n="vizHour"></h2><div id="viz-hour"></div></section>
+      <section class="card" data-viz="weekday"><h2 data-i18n="vizWeekday"></h2><div id="viz-weekday"></div></section>
+      <section class="card" data-viz="scatter"><h2 data-i18n="vizScatter"></h2><div id="viz-scatter"></div></section>
+      <section class="card" data-viz="size"><h2 data-i18n="vizSize"></h2><div id="viz-size"></div></section>
+      <section class="card" data-viz="duration"><h2 data-i18n="vizDuration"></h2><div id="viz-duration"></div></section>
+      <section class="card" data-viz="context"><h2 data-i18n="vizContext"></h2><div id="viz-context"></div></section>
     </div>
   </div>
-  <aside class="insights-side" id="insights">
+  <aside class="insights-side" id="insights" data-viz="ledger">
     <div class="ins-profile"><img class="ins-avatar" id="ins-avatar" alt=""><div><b id="ins-name"></b><span id="ins-title"></span></div></div>
     <p class="ins-role" data-i18n="insightsRole"></p>
     <div class="ins-meta" id="ins-meta"></div>
@@ -959,6 +1013,13 @@ const STRINGS = {
     blockedAnnounce: (names) => `Waiting for you: ${names}`,
     formations: "formations…", avatars: "avatars", theme: "Theme", navLook: "Appearance", navTools: "Tools", navFormations: "Layout", navThemes: "Theme", navRandom: "random", cleanDesc: "Remove stopped or finished sessions from claude agents. Active ones stay.",
     tabOffice: "Office", tabTokens: "Tokens", usageToday: "Today", usage7: "7 days", usage30: "30 days",
+    vizTokens: "Tokens", vizSessionsTab: "Sessions", vizPerTurn: "Per turn", vizPerSession: "Per session", vizPerDaySessions: "Sessions per day (by role)", vizModelDaySessions: "Sessions per day (by model)", vizTasksSessions: "Tasks with most sessions",
+    vizRole: "By role", vizAverage: "Average cost", vizHour: "By start hour", vizSize: "Sessions by size", vizDuration: "Start to end of each session",
+    vizShortRole: "By role", vizShortAverage: "Average", vizShortHour: "Hour", vizShortSize: "Size", vizShortDuration: "Duration",
+    vizAgents: "Where the cost comes from (by agent)", vizShortAgents: "Agents", vizRuns: "Runs", vizReading: (n, total) => `Reading transcripts: ${n} of ${total} sessions…`, vizMainThread: "main conversation", vizOthers: "others", vizCoverage: (n, total) => `${n} of ${total} sessions have a transcript to read`,
+    vizBar: "Charts", vizShowAll: "Show all", vizHide: (name) => `Hide ${name}`, vizSessions: "sessions", vizSubagents: "subagents", vizTurns: (n) => `${n} turns`, vizTurnsAxis: "main-conversation turns", vizShowMain: "Main only", vizEndDayNote: "Each session counts on the day it ended.", vizPerTurnNote: "Day tokens (subagents included) ÷ main-conversation turns.", vizPerSessionNote: "Day tokens ÷ sessions that ended that day.",
+    vizCumulative: "Accumulated in the period", vizModelDay: "Tokens per day (by model)", vizCounts: "Sessions and subagents per day", vizCache: "Prompt served from cache", vizHeat: "When sessions start", vizScatter: "Session size: turns × tokens", vizContext: "Peak context per session", vizWeekday: "Average per weekday",
+    vizShortPerDay: "Per day", vizShortCumulative: "Accumulated", vizShortModelDay: "Models per day", vizShortTasks: "Tasks", vizShortComposition: "Cost mix", vizShortModels: "By model", vizShortCounts: "Sessions", vizShortCache: "Cache", vizShortHeat: "Schedule", vizShortScatter: "Turns × tokens", vizShortContext: "Context", vizShortWeekday: "Weekday", vizShortLedger: "Ledger",
     usagePerDay: "Tokens per day (by role)", usageTopTasks: "Most expensive tasks", usageByModel: "By model",
     usageComposition: "What the cost is made of", usageEmpty: "No finished sessions in this period.", rangeTitle: "Period", rangeFrom: "From", rangeTo: "To", rangeReset: "Back to the last 30 days", rangePlaceholder: "dd/mm/yyyy", rangePick: "Pick a date",
     insightsRole: "Reads the token ledger every week and proposes setup and workflow improvements. It only suggests; nothing is applied on its own.", insightsEmpty: "No report yet.", insightsNone: "This report has no suggestions.", insightsApplied: "applied", insightsRun: "Run in a session:",
@@ -1001,6 +1062,13 @@ const STRINGS = {
     blockedAnnounce: (names) => `Esperando você: ${names}`,
     formations: "formações…", avatars: "avatares", theme: "Tema", navLook: "Aparência", navTools: "Ferramentas", navFormations: "Formação", navThemes: "Tema", navRandom: "aleatório", cleanDesc: "Remove do claude agents as sessões paradas ou concluídas. As ativas ficam.",
     tabOffice: "Escritório", tabTokens: "Tokens", usageToday: "Hoje", usage7: "7 dias", usage30: "30 dias",
+    vizTokens: "Tokens", vizSessionsTab: "Sessões", vizPerTurn: "Por turno", vizPerSession: "Por sessão", vizPerDaySessions: "Sessões por dia (por papel)", vizModelDaySessions: "Sessões por dia (por modelo)", vizTasksSessions: "Tarefas com mais sessões",
+    vizRole: "Por papel", vizAverage: "Custo médio", vizHour: "Por hora de início", vizSize: "Sessões por tamanho", vizDuration: "Do início ao fim de cada sessão",
+    vizShortRole: "Por papel", vizShortAverage: "Custo médio", vizShortHour: "Hora", vizShortSize: "Tamanho", vizShortDuration: "Duração",
+    vizAgents: "De onde vem o custo (por agente)", vizShortAgents: "Agentes", vizRuns: "Execuções", vizReading: (n, total) => `Lendo transcrições: ${n} de ${total} sessões…`, vizMainThread: "conversa principal", vizOthers: "outros", vizCoverage: (n, total) => `${n} de ${total} sessões com transcrição para ler`,
+    vizBar: "Gráficos", vizShowAll: "Mostrar todos", vizHide: (name) => `Ocultar ${name}`, vizSessions: "sessões", vizSubagents: "subagentes", vizTurns: (n) => `${n} turnos`, vizTurnsAxis: "turnos da conversa principal", vizShowMain: "Só os principais", vizEndDayNote: "Cada sessão conta no dia em que terminou.", vizPerTurnNote: "Tokens do dia (com subagentes) ÷ turnos da conversa principal.", vizPerSessionNote: "Tokens do dia ÷ sessões que terminaram nele.",
+    vizCumulative: "Acumulado no período", vizModelDay: "Tokens por dia (por modelo)", vizCounts: "Sessões e subagentes por dia", vizCache: "Contexto vindo do cache", vizHeat: "Quando as sessões começam", vizScatter: "Tamanho das sessões: turnos × tokens", vizContext: "Pico de contexto por sessão", vizWeekday: "Média por dia da semana",
+    vizShortPerDay: "Por dia", vizShortCumulative: "Acumulado", vizShortModelDay: "Modelos por dia", vizShortTasks: "Tarefas", vizShortComposition: "Custo", vizShortModels: "Por modelo", vizShortCounts: "Sessões", vizShortCache: "Cache", vizShortHeat: "Horários", vizShortScatter: "Turnos × tokens", vizShortContext: "Contexto", vizShortWeekday: "Dia da semana", vizShortLedger: "Ledger",
     usagePerDay: "Tokens por dia (por papel)", usageTopTasks: "Tarefas mais caras", usageByModel: "Por modelo",
     usageComposition: "Do que o custo é feito", usageEmpty: "Nenhuma sessão encerrada neste período.", rangeTitle: "Período", rangeFrom: "De", rangeTo: "Até", rangeReset: "Voltar aos últimos 30 dias", rangePlaceholder: "dd/mm/aaaa", rangePick: "Escolher a data",
     insightsRole: "Lê o ledger de tokens toda semana e propõe melhorias no setup e nos fluxos. Só sugere: nada é aplicado sozinho.", insightsEmpty: "Nenhum relatório ainda.", insightsNone: "Este relatório não tem sugestões.", insightsApplied: "aplicada", insightsRun: "Rode numa sessão:",
@@ -1464,7 +1532,7 @@ function currentScene() {
 
 function positionsKey() {
   const scene = currentScene();
-  return scene === "office" ? POSITIONS_KEY : POSITIONS_KEY + "-" + scene;
+  return scene === "office" ? POSITIONS_KEY : POSITIONS_KEY + "-v2-" + scene;
 }
 
 function loadPositions() {
@@ -1475,21 +1543,81 @@ function savePositions(positions) {
   try { localStorage.setItem(positionsKey(), JSON.stringify(positions)); } catch {}
 }
 
-const SCENE_ASPECT = 100 / 62;
-const SCENE_FILL = .96;
+// Default desk formation of each theme: where the orchestrator sits and the outline(s) the roles are spread along.
+// [x, y] are fractions of the stage.
+const THEME_FORMATIONS = {
+  shopperl: { boss: [.5, .5], lines: [[[.13, .14], [.13, .84]], [[.87, .14], [.87, .84]]] },
+  shopperd: { boss: [.5, .22], lines: [[[.09, .72], [.91, .72]]] },
+  rpg: { boss: [.5, .8], lines: [[[.09, .6], [.24, .26], [.5, .15], [.76, .26], [.91, .6]]] },
+  myth: { boss: [.5, .57], closed: true, lines: [[[.5, .12], [.9, .83], [.1, .83]]] },
+  pixel: { boss: [.82, .8], lines: [[[.11, .83], [.86, .17]]] },
+  arcade: { boss: [.5, .84], lines: [[[.12, .16], [.88, .16]], [[.3, .48], [.7, .48]]] },
+  win98: { boss: [.14, .17], lines: [[[.24, .34], [.87, .83]]] },
+  matrix: { boss: [.5, .66], lines: [[[.09, .2], [.29, .8], [.5, .18], [.71, .8], [.91, .2]]] },
+  neon: { boss: [.5, .5], closed: true, lines: [[[.5, .12], [.9, .5], [.5, .86], [.1, .5]]] },
+  cyber: { boss: [.66, .34], lines: [[[.12, .13], [.12, .82], [.89, .82]]] },
+  memes: { boss: [.74, .2], lines: [[[.1, .16], [.34, .55]], [[.55, .5], [.9, .84]]] },
+  cartoon: { boss: [.5, .3], lines: [[[.11, .15], [.17, .66], [.5, .84], [.83, .66], [.89, .15]]] },
+  comics: { boss: [.14, .24], lines: [[[.44, .2], [.88, .2]], [[.12, .76], [.88, .76]]] },
+  anime: { boss: [.8, .18], lines: [[[.09, .55], [.28, .18], [.5, .52], [.72, .84], [.91, .5]]] },
+  space: { boss: [.5, .5], closed: true, lines: [[[.84, .16], [.9, .44], [.6, .76], [.16, .84], [.1, .56], [.4, .24]]] },
+  starfar: { boss: [.5, .15], lines: [[[.08, .84], [.5, .46], [.92, .84]]] },
+  middle: { boss: [.86, .5], lines: [[[.88, .13], [.18, .24], [.7, .7], [.11, .84]]] },
+  sitcom: { boss: [.87, .18], lines: [[[.12, .25], [.55, .25]], [[.12, .74], [.76, .74]]] },
+  zombie: { boss: [.5, .5], closed: true, lines: [[[.14, .16], [.86, .16], [.86, .82], [.14, .82]]] },
+  pirates: { boss: [.5, .15], lines: [[[.08, .4], [.25, .8], [.75, .8], [.92, .4]]] },
+  western: { boss: [.86, .5], lines: [[[.14, .13], [.45, .5], [.14, .85]]] },
+  kitchen: { boss: [.5, .72], lines: [[[.11, .84], [.11, .16], [.89, .16], [.89, .84]]] },
+  heist: { boss: [.14, .5], lines: [[[.42, .13], [.76, .22], [.9, .5], [.76, .78], [.42, .86]]] },
+  noir: { boss: [.44, .46], closed: true, lines: [[[.14, .2], [.78, .13], [.88, .62], [.6, .85], [.17, .7]]] },
+  brain: { boss: [.5, .5], lines: [[[.34, .13], [.12, .34], [.12, .66], [.34, .85]], [[.66, .13], [.88, .34], [.88, .66], [.66, .85]]] },
+  claude: { boss: [.5, .52], closed: true, lines: [[[.5, .11], [.6, .37], [.91, .4], [.66, .59], [.76, .86], [.5, .72], [.24, .86], [.34, .59], [.09, .4], [.4, .37]]] },
+};
+
+function alongLines(lines, closed, count, w, h) {
+  const segments = [];
+  lines.forEach((line) => {
+    const points = closed ? [...line, line[0]] : line;
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1], to = points[i];
+      segments.push({ from, to, size: Math.hypot((to[0] - from[0]) * w, (to[1] - from[1]) * h) });
+    }
+  });
+  const total = segments.reduce((sum, seg) => sum + seg.size, 0);
+  return Array.from({ length: count }, (_, i) => {
+    let left = total * (closed ? i / count : count === 1 ? .5 : i / (count - 1));
+    const seg = segments.find((s, k) => { if (left <= s.size || k === segments.length - 1) return true; left -= s.size; return false; });
+    const f = seg.size ? Math.min(1, left / seg.size) : 0;
+    return [seg.from[0] + (seg.to[0] - seg.from[0]) * f, seg.from[1] + (seg.to[1] - seg.from[1]) * f];
+  });
+}
+
+// Pushes desks apart when the stage is small or there are many roles; the orchestrator stays where it is.
+function spreadDesks(spots, w, h) {
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  for (let pass = 0; pass < 40; pass++) {
+    for (let i = 1; i < spots.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = spots[i], b = spots[j];
+        const overX = DESK_W - Math.abs(a[0] - b[0]) * w, overY = DESK_H - Math.abs(a[1] - b[1]) * h;
+        if (overX <= 0 || overY <= 0) continue;
+        const axis = overX / w < overY / h ? 0 : 1;
+        const shift = (axis ? overY / h : overX / w) / (j ? 2 : 1) * (a[axis] >= b[axis] ? 1 : -1);
+        a[axis] = clamp(a[axis] + shift, .08, .92);
+        if (j) b[axis] = clamp(b[axis] - shift, .08, .92);
+      }
+    }
+  }
+  return spots;
+}
 
 function sceneFormation() {
-  const circle = FORMATIONS.circle();
-  const scene = SCENES[currentScene()];
-  if (!scene) return circle;
-  const w = stage.clientWidth, h = stage.clientHeight;
-  const sceneW = Math.min(w * SCENE_FILL, h * SCENE_FILL * SCENE_ASPECT), sceneH = sceneW / SCENE_ASPECT;
-  const originX = (w - sceneW) / 2, originY = (h - sceneH) / 2;
+  const spec = THEME_FORMATIONS[currentScene()];
+  if (!spec) return FORMATIONS.circle();
+  const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+  const spots = spreadDesks([[...spec.boss], ...alongLines(spec.lines, spec.closed, roles.length, w, h)], w, h);
   const out = {};
-  ["orchestrator", ...roles].forEach((key) => {
-    const region = scene.regions[key];
-    out[key] = region ? { fx: (originX + region.fx * sceneW) / w, fy: (originY + region.fy * sceneH) / h } : circle[key];
-  });
+  ["orchestrator", ...roles].forEach((key, i) => { out[key] = { fx: Math.min(.89, Math.max(.11, spots[i][0])), fy: spots[i][1] }; });
   return out;
 }
 
@@ -1716,7 +1844,6 @@ function ensurePoppins() {
 }
 
 function applyTheme(value) {
-  queueFit();
   if (String(value).startsWith("shopper")) ensurePoppins();
   avatarTheme = THEMES[value] ? value : "rpg";
   try { localStorage.setItem(THEME_KEY, avatarTheme); } catch {}
@@ -2057,67 +2184,24 @@ function renderUsageKpis(d) {
 
 function renderUsageChart(d) {
   const chart = document.getElementById("usage-chart");
-  const max = niceCeil(Math.max(1, ...d.days.map((day) => day.total)));
-  const wrap = el("div", "chart");
-  [1, .5, 0].forEach((fraction) => {
-    const line = el("div", "gridline");
-    line.style.top = (1 - fraction) * 100 + "%";
-    line.append(el("span", "", fraction ? formatTokens(max * fraction) : "0"));
-    wrap.append(line);
-  });
-  const bars = el("div", "bars");
-  d.days.forEach((day) => {
-    const col = el("div", "col");
-    col.onclick = () => { usageRange = { from: day.date, to: day.date }; loadUsage(true); };
-    col.title = [`${day.date}: ${formatTokens(day.total)}`, t("rangeDay"), ...Object.entries(day.roles).sort((a, b) => b[1] - a[1]).map(([role, value]) => `${role}: ${formatTokens(value)}`)].join("\n");
-    d.roles.forEach((role) => {
-      const value = day.roles[role];
-      if (!value) return;
-      const seg = el("div", "seg");
-      seg.style.height = (value / max) * 100 + "%";
-      seg.style.background = roleColor(role, d.roles);
-      col.append(seg);
-    });
-    bars.append(col);
-  });
-  wrap.append(bars);
-  const xaxis = el("div", "xaxis");
-  const step = Math.max(1, Math.ceil(d.days.length / 7));
-  d.days.forEach((day, i) => xaxis.append(el("span", "", i % step === 0 || i === d.days.length - 1 ? day.date.slice(8) + "/" + day.date.slice(5, 7) : "")));
-  chart.replaceChildren(wrap, xaxis);
+  const bySession = modeOf("perDay") === "sessions";
+  const format = bySession ? formatCount : formatTokens;
+  const split = (day) => (bySession ? day.roleSessions : day.roles) || {};
+  const sum = (day) => (bySession ? day.sessions : day.total);
+  const max = (bySession ? countCeil : niceCeil)(Math.max(1, ...d.days.map(sum)));
+  const wrap = plot(max, format);
+  wrap.append(dayColumns(d.days, "", (col, day) => {
+    col.title = [`${shortDate(day.date)}: ${format(sum(day))}`, t("rangeDay"), ...Object.entries(split(day)).sort((a, b) => b[1] - a[1]).map(([role, value]) => `${role}: ${format(value)}`)].join("\n");
+    d.roles.forEach((role) => { if (split(day)[role]) col.append(segment(split(day)[role], max, roleColor(role, d.roles))); });
+  }));
+  chart.replaceChildren(wrap, dayAxis(d.days), el("p", "usage-note viz-note", t("vizEndDayNote")));
   const legend = document.getElementById("usage-legend");
   legend.className = "legend roles";
-  legend.replaceChildren(...d.roles.filter((role) => d.days.some((day) => day.roles[role])).map((role) => {
+  legend.replaceChildren(...d.roles.filter((role) => d.days.some((day) => split(day)[role])).map((role) => {
     const item = el("span", "", role);
     item.style.setProperty("--c", roleColor(role, d.roles));
     return item;
   }));
-}
-
-// ---- keep the two bottom Tokens cards fully visible (no inner scroll): compact spacing first, then drop trailing rows
-function fitUsageCards() {
-  const view = document.getElementById("view-tokens");
-  if (!view || view.hidden) return;
-  view.querySelectorAll(".usage-grid .card").forEach((card) => {
-    card.classList.remove("compact");
-    const rows = [...card.querySelectorAll("#usage-tasks .row, #usage-models .row")];
-    rows.forEach((row) => { row.style.display = ""; });
-    const over = () => card.scrollHeight > card.clientHeight + 1;
-    if (!over()) return;
-    card.classList.add("compact");
-    for (let i = rows.length - 1; i > 0 && over(); i--) rows[i].style.display = "none";
-  });
-  const foot = document.getElementById("task-foot");
-  if (foot) {
-    const visible = [...document.querySelectorAll("#usage-tasks .row")].filter((row) => row.style.display !== "none").length;
-    foot.textContent = t("usageTaskCount", visible, Number(foot.dataset.total)) + (foot.dataset.tail || "");
-  }
-}
-let fitQueued = false;
-function queueFit() {
-  if (fitQueued) return;
-  fitQueued = true;
-  requestAnimationFrame(() => { fitQueued = false; fitUsageCards(); });
 }
 
 const TASKS_SHOWN = 15;
@@ -2141,10 +2225,13 @@ function renderUsageTasks(d) {
   }
   const role = select.value;
   const query = input.value.trim().toLowerCase();
+  const bySession = modeOf("tasks") === "sessions";
+  const format = bySession ? formatCount : formatTokens;
   const tasks = d.tasks
+    .map((task) => bySession ? { ...task, tokens: task.weighted, weighted: task.sessions, roles: task.roleSessions || {} } : task)
     .map((task) => role ? { ...task, weighted: task.roles[role] || 0, roles: { [role]: task.roles[role] || 0 } } : task)
     .filter((task) => task.weighted > 0 && (!query || task.task.toLowerCase().includes(query)))
-    .sort((a, b) => b.weighted - a.weighted);
+    .sort((a, b) => b.weighted - a.weighted || (b.tokens || 0) - (a.tokens || 0));
   if (!tasks.length) { box.replaceChildren(el("p", "usage-empty", t(role || query ? "usageNoMatch" : "usageEmpty"))); return; }
   const shown = tasks.slice(0, TASKS_SHOWN);
   const max = shown[0].weighted;
@@ -2156,15 +2243,12 @@ function renderUsageTasks(d) {
     bar.style.width = (task.weighted / max) * 100 + "%";
     const track = el("div");
     track.append(bar);
-    row.append(name, track, el("div", "val", formatTokens(task.weighted)));
+    row.append(name, track, el("div", "val", format(task.weighted)));
     return row;
   });
   const filtered = role || query;
-  const foot = el("p", "usage-note", `${t("usageTaskCount", shown.length, filtered ? tasks.length : d.taskCount)}${filtered ? "" : ` · ${t("usageOrchestratorTask")}: ${formatTokens(d.orchestrator)}`}`);
+  const foot = el("p", "usage-note", `${t("usageTaskCount", shown.length, filtered ? tasks.length : d.taskCount)}${filtered || bySession ? "" : ` · ${t("usageOrchestratorTask")}: ${formatTokens(d.orchestrator)}`}`);
   foot.style.marginTop = "8px";
-  foot.dataset.total = String(filtered ? tasks.length : d.taskCount);
-  foot.dataset.tail = filtered ? "" : ` · ${t("usageOrchestratorTask")}: ${formatTokens(d.orchestrator)}`;
-  foot.id = "task-foot";
   box.replaceChildren(...rows, foot);
 }
 
@@ -2173,7 +2257,7 @@ const COMPOSITION = [["input", "#7aa2c9"], ["cacheWrite", "#e0835d"], ["cacheRea
 function renderUsageComposition(d) {
   const total = COMPOSITION.reduce((sum, [key]) => sum + d.composition[key], 0);
   const box = document.getElementById("usage-composition");
-  if (!total) { box.replaceChildren(); document.getElementById("usage-models").replaceChildren(); return; }
+  if (!total) return vizEmpty(box);
   const legend = el("div", "compose-legend");
   COMPOSITION.forEach(([key, color]) => {
     const row = el("div");
@@ -2184,28 +2268,436 @@ function renderUsageComposition(d) {
     legend.append(row);
   });
   box.replaceChildren(segBar(COMPOSITION.map(([key, color]) => [t(key), d.composition[key], color]), total, []), legend);
-  const modelTotal = Object.values(d.models).reduce((a, b) => a + b, 0) || 1;
-  document.getElementById("usage-models").replaceChildren(...Object.entries(d.models).sort((a, b) => b[1] - a[1]).map(([model, value]) => {
+}
+
+function sumByKey(days, field) {
+  const totals = {};
+  days.forEach((day) => Object.entries(day[field] || {}).forEach(([key, value]) => { totals[key] = (totals[key] || 0) + value; }));
+  return totals;
+}
+
+function shareRows(box, entries, format) {
+  const total = entries.reduce((sum, entry) => sum + entry[1], 0);
+  if (!total) return vizEmpty(box);
+  box.replaceChildren(...entries.sort((a, b) => b[1] - a[1]).map(([label, value, color]) => {
     const row = el("div", "row");
     const track = el("div");
     const bar = el("div", "segbar");
     const fill = el("i");
-    fill.style.width = (value / modelTotal) * 100 + "%";
-    fill.style.background = "var(--accent)";
+    fill.style.width = (value / total) * 100 + "%";
+    fill.style.background = color;
     bar.append(fill);
     track.append(bar);
-    row.append(el("div", "name", model.replace(/^claude-/, "")), track, el("div", "val", `${formatTokens(value)} · ${Math.round((value / modelTotal) * 100)}%`));
+    row.append(el("div", "name", label), track, el("div", "val", `${format(value)} · ${Math.round((value / total) * 100)}%`));
     return row;
   }));
 }
 
+function renderModels(d) {
+  const bySession = modeOf("models") === "sessions";
+  const values = bySession ? sumByKey(d.days, "modelSessions") : d.models;
+  shareRows(document.getElementById("usage-models"), Object.entries(values).map(([model, value]) => [shortModel(model), value, "var(--accent)"]), bySession ? formatCount : formatTokens);
+}
+
+function renderAgents(d) {
+  const box = document.getElementById("viz-agents");
+  const byRun = modeOf("agents") === "runs";
+  const all = Object.entries(d.agents || {})
+    .map(([kind, part]) => [kind === "main" ? t("vizMainThread") : kind, byRun ? part.runs : part.weighted, kind === "main" ? "#338ced" : "var(--accent)"])
+    .sort((a, b) => b[1] - a[1]);
+  const rest = all.slice(AGENTS_SHOWN).reduce((sum, entry) => sum + entry[1], 0);
+  shareRows(box, rest ? [...all.slice(0, AGENTS_SHOWN), [t("vizOthers"), rest, "#a3a3a3"]] : all, byRun ? formatCount : formatTokens);
+  if (d.agentsPending) {
+    if (!all.length) box.replaceChildren();
+    box.append(el("p", "usage-note", t("vizReading", d.agentSessions, d.sessions)));
+  } else if (all.length) box.append(el("p", "usage-note", t("vizCoverage", d.agentSessions, d.sessions)));
+}
+
+function renderRoles(d) {
+  const bySession = modeOf("role") === "sessions";
+  const values = sumByKey(d.days, bySession ? "roleSessions" : "roles");
+  shareRows(document.getElementById("viz-role"), Object.entries(values).map(([role, value]) => [role, value, roleColor(role, d.roles)]), bySession ? formatCount : formatTokens);
+}
+
 function renderUsage(d) {
-  queueFit();
   usageData = d;
   renderUsageKpis(d);
   renderUsageChart(d);
   renderUsageTasks(d);
   renderUsageComposition(d);
+  renderUsageExtras(d);
+}
+
+// ---- extra charts of the Tokens tab
+const MODEL_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+const COUNT_SERIES = [["sessions", "#338ced", "vizSessions"], ["subagents", "#e76624", "vizSubagents"]];
+// labels of the distributions, in the order the server sends its buckets
+const BUCKET_LABELS = {
+  context: ["<50k", "50–100k", "100–150k", "150–200k", "200–300k", "300k+"],
+  size: ["<1M", "1–5M", "5–20M", "20–50M", "50M+"],
+  duration: ["<15min", "15–60min", "1–3h", "3–8h", "8–24h", "24h+"],
+};
+
+// cards that can be read in two ways; the first one is the default
+const VIZ_MODES = {
+  perDay: ["tokens", "sessions"], cumulative: ["tokens", "sessions"], modelDay: ["tokens", "sessions"], tasks: ["tokens", "sessions"],
+  models: ["tokens", "sessions"], role: ["tokens", "sessions"], heat: ["sessions", "tokens"], hour: ["sessions", "tokens"], weekday: ["tokens", "sessions"],
+  agents: ["tokens", "runs"], size: ["sessions", "tokens"], duration: ["sessions", "tokens"], context: ["sessions", "tokens"], average: ["turn", "session"],
+};
+const MODE_LABELS = { runs: "vizRuns", tokens: "vizTokens", sessions: "vizSessionsTab", turn: "vizPerTurn", session: "vizPerSession" };
+const MODE_TITLES = { perDay: ["usagePerDay", "vizPerDaySessions"], modelDay: ["vizModelDay", "vizModelDaySessions"], tasks: ["usageTopTasks", "vizTasksSessions"] };
+const VIZ_MODE_KEY = "agent-office-viz-mode";
+let vizModes = {};
+try { vizModes = JSON.parse(localStorage.getItem(VIZ_MODE_KEY) || "{}") || {}; } catch {}
+const modeOf = (key) => (VIZ_MODES[key].includes(vizModes[key]) ? vizModes[key] : VIZ_MODES[key][0]);
+
+const formatCount = (value) => value.toLocaleString(CONFIG.language, { maximumFractionDigits: 1 });
+// even ceiling, so the middle gridline of a small count is a whole number
+const countCeil = (value) => { const ceil = niceCeil(value); return ceil % 2 ? ceil + 1 : ceil; };
+
+const shortDate = (iso) => iso.slice(8) + "/" + iso.slice(5, 7);
+const shortModel = (model) => model.replace(/^claude-/, "");
+const modelColor = (model, list) => MODEL_COLORS[list.indexOf(model)] || "#a3a3a3";
+const weekdayName = (index) => new Date(Date.UTC(2024, 0, 1 + index)).toLocaleDateString(CONFIG.language, { weekday: "short", timeZone: "UTC" }).replace(".", "");
+
+function vizEmpty(box) { box.replaceChildren(el("p", "usage-empty", t("usageEmpty"))); }
+
+function plot(max, format) {
+  const wrap = el("div", "chart");
+  [1, .5, 0].forEach((fraction) => {
+    const line = el("div", "gridline");
+    line.style.top = (1 - fraction) * 100 + "%";
+    line.append(el("span", "", fraction ? format(max * fraction) : "0"));
+    wrap.append(line);
+  });
+  return wrap;
+}
+
+function dayAxis(days) {
+  const axis = el("div", "xaxis");
+  const step = Math.max(1, Math.ceil(days.length / 6));
+  days.forEach((day, i) => axis.append(el("span", "", i % step === 0 ? shortDate(day.date) : "")));
+  return axis;
+}
+
+function dayColumns(days, className, fill) {
+  const bars = el("div", "bars");
+  days.forEach((day) => {
+    const col = el("div", "col " + className);
+    col.onclick = () => { usageRange = { from: day.date, to: day.date }; loadUsage(true); };
+    fill(col, day);
+    bars.append(col);
+  });
+  return bars;
+}
+
+function segment(value, max, color) {
+  const seg = el("div", "seg");
+  seg.style.height = (value / max) * 100 + "%";
+  seg.style.background = color;
+  return seg;
+}
+
+function legendItems(id, items) {
+  document.getElementById(id).replaceChildren(...items.map(([label, color]) => {
+    const item = el("span", "", label);
+    item.style.setProperty("--c", color);
+    return item;
+  }));
+}
+
+function dot(x, y, title) {
+  const node = el("div", "dot");
+  node.style.left = x + "%";
+  node.style.top = y + "%";
+  node.title = title;
+  return node;
+}
+
+function linePaths(points, area) {
+  const runs = [];
+  points.forEach((point) => {
+    if (!point) { runs.push([]); return; }
+    if (!runs.length) runs.push([]);
+    runs[runs.length - 1].push(point);
+  });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "line-svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  const add = (cls, d) => { const path = document.createElementNS(svg.namespaceURI, "path"); path.setAttribute("class", cls); path.setAttribute("d", d); svg.append(path); };
+  runs.filter((run) => run.length > 1).forEach((run) => {
+    const d = "M" + run.map((p) => p.join(" ")).join(" L");
+    if (area) add("area", `${d} L${run[run.length - 1][0]} 100 L${run[0][0]} 100 Z`);
+    add("stroke", d);
+  });
+  return svg;
+}
+
+function lineChart(box, days, values, max, format, area) {
+  const wrap = plot(max, format);
+  const points = values.map((value, i) => value === null ? null : [(i + .5) / values.length * 100, 100 - (value / max) * 100]);
+  wrap.append(linePaths(points, area));
+  points.forEach((point, i) => { if (point) wrap.append(dot(point[0], point[1], `${shortDate(days[i].date)}: ${format(values[i])}`)); });
+  box.replaceChildren(wrap, dayAxis(days));
+}
+
+function renderCumulative(d) {
+  const box = document.getElementById("viz-cumulative");
+  const bySession = modeOf("cumulative") === "sessions";
+  let sum = 0;
+  const values = d.days.map((day) => (sum += bySession ? day.sessions : day.total));
+  if (!sum) return vizEmpty(box);
+  lineChart(box, d.days, values, (bySession ? countCeil : niceCeil)(sum), bySession ? formatCount : formatTokens, true);
+}
+
+function renderModelDays(d) {
+  const box = document.getElementById("viz-model-day");
+  const bySession = modeOf("modelDay") === "sessions";
+  const format = bySession ? formatCount : formatTokens;
+  const split = (day) => (bySession ? day.modelSessions : day.models) || {};
+  const sum = (day) => (bySession ? day.sessions : day.total);
+  const list = d.modelList || Object.keys(d.models).sort();
+  const used = list.filter((model) => d.days.some((day) => split(day)[model]));
+  legendItems("viz-model-legend", used.map((model) => [shortModel(model), modelColor(model, list)]));
+  if (!used.length) return vizEmpty(box);
+  const max = (bySession ? countCeil : niceCeil)(Math.max(1, ...d.days.map(sum)));
+  const wrap = plot(max, format);
+  wrap.append(dayColumns(d.days, "", (col, day) => {
+    col.title = [`${shortDate(day.date)}: ${format(sum(day))}`, ...used.filter((m) => split(day)[m]).map((m) => `${shortModel(m)}: ${format(split(day)[m])}`)].join("\n");
+    used.forEach((model) => { if (split(day)[model]) col.append(segment(split(day)[model], max, modelColor(model, list))); });
+  }));
+  box.replaceChildren(wrap, dayAxis(d.days));
+}
+
+function renderCounts(d) {
+  const box = document.getElementById("viz-counts");
+  if (!d.days.some((day) => day.sessions || day.subagents)) return vizEmpty(box);
+  const number = (v) => Math.round(v).toLocaleString(CONFIG.language);
+  const parts = COUNT_SERIES.flatMap(([key, color, label]) => {
+    const max = niceCeil(Math.max(1, ...d.days.map((day) => day[key])));
+    const wrap = plot(max, number);
+    wrap.append(dayColumns(d.days, "", (col, day) => {
+      col.title = `${shortDate(day.date)}\n${t(label)}: ${day[key]}`;
+      if (day[key]) col.append(segment(day[key], max, color));
+    }));
+    return [el("p", "mini-title", t(label)), wrap];
+  });
+  box.replaceChildren(...parts, dayAxis(d.days));
+}
+
+function renderCache(d) {
+  const box = document.getElementById("viz-cache");
+  const values = d.days.map((day) => day.promptTokens ? (day.cacheRead / day.promptTokens) * 100 : null);
+  if (values.every((value) => value === null)) return vizEmpty(box);
+  lineChart(box, d.days, values, 100, (v) => Math.round(v) + "%", false);
+}
+
+function renderHeat(d) {
+  const box = document.getElementById("viz-heat");
+  if (!d.starts.length) return vizEmpty(box);
+  const cells = new Map(d.starts.map((s) => [s.weekday + "-" + s.hour, s]));
+  const metric = modeOf("heat") === "tokens" ? "weighted" : "sessions";
+  const peak = Math.max(1, ...d.starts.map((s) => s[metric]));
+  const grid = el("div", "heat");
+  for (let day = 0; day < 7; day++) {
+    grid.append(el("b", "", weekdayName(day)));
+    for (let hour = 0; hour < 24; hour++) {
+      const slot = cells.get(day + "-" + hour);
+      const cell = el("i", slot ? "on" : "");
+      if (slot) {
+        cell.style.background = `color-mix(in srgb, var(--accent) ${Math.round(25 + 75 * slot[metric] / peak)}%, var(--surface-2))`;
+        cell.title = `${weekdayName(day)} ${hour}h\n${t("usageSessions", slot.sessions)}\n${formatTokens(slot.weighted)}`;
+      }
+      grid.append(cell);
+    }
+  }
+  grid.append(el("b", ""));
+  for (let hour = 0; hour < 24; hour++) grid.append(el("span", "", hour % 3 === 0 ? hour + "h" : ""));
+  box.replaceChildren(grid);
+}
+
+function renderScatter(d) {
+  const box = document.getElementById("viz-scatter");
+  if (!d.points.length) return vizEmpty(box);
+  const maxTurns = niceCeil(Math.max(1, ...d.points.map((p) => p.turns)));
+  const max = niceCeil(Math.max(1, ...d.points.map((p) => p.weighted)));
+  const wrap = plot(max, formatTokens);
+  d.points.forEach((p) => wrap.append(dot(p.turns / maxTurns * 100, 100 - p.weighted / max * 100,
+    `${p.name}\n${shortDate(p.date)} · ${p.role}\n${formatTokens(p.weighted)} · ${t("vizTurns", p.turns)}`)));
+  const note = el("div", "axis-note");
+  note.append(el("span", "", "0"), el("span", "", t("vizTurnsAxis")), el("span", "", String(maxTurns)));
+  box.replaceChildren(wrap, note);
+}
+
+function valueBars(box, labels, values, titles, format, marks) {
+  const max = niceCeil(Math.max(1, ...values)) * 1.1;
+  const wrap = plot(max, format);
+  const bars = el("div", "bars");
+  values.forEach((value, i) => {
+    const col = el("div", "col bar");
+    col.title = titles[i];
+    if (value) col.append(segment(value, max, "var(--accent)"));
+    if (value && marks !== false) col.append(el("em", "", format(value)));
+    bars.append(col);
+  });
+  wrap.append(bars);
+  const axis = el("div", "xaxis");
+  labels.forEach((label) => axis.append(el("span", "", label)));
+  box.replaceChildren(wrap, axis);
+}
+
+function renderBuckets(d, key) {
+  const box = document.getElementById("viz-" + key);
+  const buckets = (d.histograms || {})[key] || [];
+  if (!buckets.some((bucket) => bucket.sessions)) return vizEmpty(box);
+  const bySession = modeOf(key) === "sessions";
+  const labels = BUCKET_LABELS[key];
+  valueBars(box, labels, buckets.map((bucket) => (bySession ? bucket.sessions : bucket.weighted)),
+    buckets.map((bucket, i) => `${labels[i]}\n${t("usageSessions", bucket.sessions)}\n${formatTokens(bucket.weighted)}`),
+    bySession ? formatCount : formatTokens);
+}
+
+function renderWeekday(d) {
+  const box = document.getElementById("viz-weekday");
+  const bySession = modeOf("weekday") === "sessions";
+  const format = bySession ? formatCount : formatTokens;
+  const sums = Array(7).fill(0), days = Array(7).fill(0);
+  d.days.forEach((day) => {
+    const index = (new Date(day.date + "T00:00:00Z").getUTCDay() + 6) % 7;
+    sums[index] += bySession ? day.sessions : day.total;
+    days[index]++;
+  });
+  if (!sums.some(Boolean)) return vizEmpty(box);
+  const labels = sums.map((_, i) => weekdayName(i));
+  const values = sums.map((sum, i) => (days[i] ? sum / days[i] : 0));
+  valueBars(box, labels, values, values.map((v, i) => `${labels[i]}: ${format(v)}`), format);
+}
+
+function renderHour(d) {
+  const box = document.getElementById("viz-hour");
+  if (!d.starts.length) return vizEmpty(box);
+  const bySession = modeOf("hour") === "sessions";
+  const format = bySession ? formatCount : formatTokens;
+  const values = Array(24).fill(0);
+  d.starts.forEach((slot) => { values[slot.hour] += bySession ? slot.sessions : slot.weighted; });
+  valueBars(box, values.map((_, hour) => (hour % 3 === 0 ? hour + "h" : "")), values, values.map((v, hour) => `${hour}h: ${format(v)}`), format, false);
+}
+
+function renderAverage(d) {
+  const box = document.getElementById("viz-average");
+  const field = modeOf("average") === "turn" ? "turns" : "sessions";
+  const values = d.days.map((day) => (day[field] ? day.total / day[field] : null));
+  if (values.every((value) => value === null)) return vizEmpty(box);
+  lineChart(box, d.days, values, niceCeil(Math.max(1, ...values.map((v) => v || 0))), formatTokens, false);
+  box.append(el("p", "usage-note viz-note", t(field === "turns" ? "vizPerTurnNote" : "vizPerSessionNote")));
+}
+
+const AGENTS_SHOWN = 10;
+const VIZ_RENDER = {
+  agents: renderAgents,
+  perDay: renderUsageChart, cumulative: renderCumulative, modelDay: renderModelDays, tasks: renderUsageTasks, models: renderModels, role: renderRoles,
+  counts: renderCounts, average: renderAverage, cache: renderCache, heat: renderHeat, hour: renderHour, weekday: renderWeekday, scatter: renderScatter,
+  size: (d) => renderBuckets(d, "size"), duration: (d) => renderBuckets(d, "duration"), context: (d) => renderBuckets(d, "context"),
+};
+
+function renderUsageExtras(d) {
+  if (!d.points) return;
+  Object.entries(VIZ_RENDER).filter(([key]) => key !== "perDay" && key !== "tasks").forEach(([, render]) => render(d));
+}
+
+function applyModes(key) {
+  const card = document.querySelector(`#view-tokens [data-viz="${key}"]`);
+  const titles = MODE_TITLES[key];
+  if (titles) card.querySelector("h2").textContent = t(titles[modeOf(key) === "sessions" ? 1 : 0]);
+  card.querySelectorAll(".viz-tabs button").forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.mode === modeOf(key))));
+}
+
+function setupModes() {
+  Object.entries(VIZ_MODES).forEach(([key, modes]) => {
+    const card = document.querySelector(`#view-tokens [data-viz="${key}"]`);
+    if (!card || card.querySelector(".viz-head")) return;
+    const head = el("div", "viz-head");
+    const title = card.querySelector("h2");
+    if (MODE_TITLES[key]) title.removeAttribute("data-i18n");
+    const tabs = el("div", "viz-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.append(...modes.map((mode) => {
+      const tab = el("button", "", t(MODE_LABELS[mode]));
+      tab.type = "button";
+      tab.dataset.mode = mode;
+      tab.onclick = () => {
+        vizModes[key] = mode;
+        try { localStorage.setItem(VIZ_MODE_KEY, JSON.stringify(vizModes)); } catch {}
+        applyModes(key);
+        if (usageData) VIZ_RENDER[key](usageData);
+      };
+      return tab;
+    }));
+    card.prepend(head);
+    head.append(title, tabs);
+    applyModes(key);
+  });
+}
+
+// ---- which Tokens cards are on screen, remembered per browser
+const VIZ_KEY = "agent-office-viz-hidden";
+const VIZ_CARDS = [["perDay", "vizShortPerDay"], ["agents", "vizShortAgents"], ["tasks", "vizShortTasks"], ["composition", "vizShortComposition"],
+  ["models", "vizShortModels"], ["average", "vizShortAverage"], ["cumulative", "vizShortCumulative"], ["modelDay", "vizShortModelDay"], ["role", "vizShortRole"],
+  ["counts", "vizShortCounts"], ["cache", "vizShortCache"], ["heat", "vizShortHeat"], ["hour", "vizShortHour"], ["weekday", "vizShortWeekday"],
+  ["scatter", "vizShortScatter"], ["size", "vizShortSize"], ["duration", "vizShortDuration"], ["context", "vizShortContext"], ["ledger", "vizShortLedger"]];
+// the charts that answer "how much, where from and on what"; the others start hidden, one click away
+const VIZ_MAIN = ["perDay", "agents", "tasks", "composition", "models", "average"];
+const vizDefaultHidden = () => VIZ_CARDS.map(([key]) => key).filter((key) => key !== "ledger" && !VIZ_MAIN.includes(key));
+const VIZ_HIDDEN_KEY = VIZ_KEY + "-v2";
+let vizHidden = new Set(vizDefaultHidden());
+try {
+  const saved = localStorage.getItem(VIZ_HIDDEN_KEY);
+  if (saved) vizHidden = new Set(JSON.parse(saved));
+  // a ledger hidden before the defaults changed stays hidden
+  else if (JSON.parse(localStorage.getItem(VIZ_KEY) || "[]").includes("ledger")) vizHidden.add("ledger");
+} catch {}
+
+function applyViz() {
+  document.querySelectorAll("#view-tokens [data-viz]").forEach((card) => card.classList.toggle("viz-off", vizHidden.has(card.dataset.viz)));
+  document.querySelector("#view-tokens .usage-layout").classList.toggle("no-side", vizHidden.has("ledger"));
+  document.querySelectorAll("#viz-bar [data-key]").forEach((chip) => chip.setAttribute("aria-pressed", String(!vizHidden.has(chip.dataset.key))));
+  const all = document.querySelector("#viz-bar .viz-all");
+  if (all) all.hidden = !vizHidden.size;
+}
+
+function setViz(key, visible) {
+  if (visible) vizHidden.delete(key);
+  else vizHidden.add(key);
+  try { localStorage.setItem(VIZ_HIDDEN_KEY, JSON.stringify([...vizHidden])); } catch {}
+  applyViz();
+}
+
+function setupViz() {
+  const button = (cls, text, onclick) => {
+    const node = el("button", cls, text);
+    node.type = "button";
+    node.onclick = onclick;
+    return node;
+  };
+  const bar = document.getElementById("viz-bar");
+  bar.setAttribute("aria-label", t("vizBar"));
+  const chips = VIZ_CARDS.map(([key, label]) => {
+    const chip = button("", t(label), () => setViz(key, vizHidden.has(key)));
+    chip.dataset.key = key;
+    return chip;
+  });
+  bar.replaceChildren(el("span", "", t("vizBar")), ...chips, button("viz-all", t("vizShowAll"), () => { [...vizHidden].forEach((key) => setViz(key, true)); }),
+    button("viz-default", t("vizShowMain"), () => { VIZ_CARDS.forEach(([key]) => { if (key !== "ledger") setViz(key, VIZ_MAIN.includes(key)); }); }));
+  VIZ_CARDS.forEach(([key, label]) => {
+    const card = document.querySelector(`#view-tokens [data-viz="${key}"]`);
+    if (!card || card.querySelector(":scope > .viz-min")) return;
+    const min = button("viz-min", "–", () => { setViz(key, false); document.querySelector(`#viz-bar [data-key="${key}"]`).focus(); });
+    min.setAttribute("aria-label", t("vizHide", t(label)));
+    min.title = t("vizHide", t(label));
+    card.append(min);
+  });
+  applyViz();
 }
 
 let insightsData = null;
@@ -2325,7 +2817,6 @@ async function loadUsage(skipInsights) {
 }
 
 function showTab(name) {
-  queueFit();
   activeTab = name === "tokens" ? "tokens" : "office";
   try { localStorage.setItem(TAB_KEY, activeTab); } catch {}
   document.getElementById("view-office").hidden = activeTab !== "office";
@@ -2339,6 +2830,8 @@ function showTab(name) {
 }
 
 function setupTabs() {
+  setupViz();
+  setupModes();
   document.querySelectorAll(".nav-link[data-tab]").forEach((button) => {
     button.textContent = t(button.dataset.tab === "tokens" ? "tabTokens" : "tabOffice");
     button.onclick = () => showTab(button.dataset.tab);
@@ -2828,7 +3321,15 @@ function renderPipPlan(box, doc) {
   }));
 }
 
-const PIP_MAX_TILES = 9;
+const PIP_SMALL_MAX = 3;
+const PIP_MAX_TILES = 12;
+
+// A small window shows three agents; a bigger one shows as many as fit.
+function pipCapacity(view) {
+  const width = view.innerWidth, height = view.innerHeight;
+  if (width < 700 || height < 560) return PIP_SMALL_MAX;
+  return Math.min(PIP_MAX_TILES, Math.floor(width / 190) * Math.floor(height / 170));
+}
 
 function layoutPipGrid(box, count) {
   if (!count) return;
@@ -2839,9 +3340,12 @@ function layoutPipGrid(box, count) {
     const score = Math.min(width / cols, (height / rows) * 1.15);
     if (score > best.score) best = { cols, score };
   }
+  // few agents in a window that is not wide: one per line, so the text gets the whole width
+  if (count <= PIP_SMALL_MAX && width < height * 1.6) best = { cols: 1 };
   const rows = Math.ceil(count / best.cols);
+  box.classList.toggle("lines", best.cols === 1 && width > (height / rows) * 1.8);
   box.style.gridTemplateColumns = `repeat(${best.cols}, minmax(0, 1fr))`;
-  box.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+  box.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))` + (box.querySelector(".more") ? " auto" : "");
   box.dataset.count = count;
 }
 
@@ -2891,8 +3395,8 @@ function pipSpeechSignature(item) {
 }
 
 function renderPipList(box, doc, items) {
-  const extra = Math.max(0, items.length - PIP_MAX_TILES);
-  const shown = extra ? items.slice(0, PIP_MAX_TILES - 1) : items;
+  const shown = items.slice(0, pipCapacity(doc.defaultView));
+  const extra = items.length - shown.length;
   const signature = JSON.stringify([shown.map((i) => [i.key, i.state, i.detail, pipSpeechSignature(i)]), extra, avatarTheme]);
   if (box.dataset.signature !== signature) {
     box.dataset.signature = signature;
@@ -2922,13 +3426,14 @@ function renderPipList(box, doc, items) {
     });
     if (extra) {
       const more = doc.createElement("div");
-      more.className = "tile more";
-      more.textContent = `+${extra + 1}`;
+      more.className = "more";
+      more.textContent = `+${extra}`;
+      more.title = items.slice(shown.length).map((item) => `${labelFor(item.key)} · ${item.doing || item.detail}`).join("\n");
       tiles.push(more);
     }
     box.replaceChildren(...tiles);
   }
-  layoutPipGrid(box, shown.length + (extra ? 1 : 0));
+  layoutPipGrid(box, shown.length);
 }
 
 function renderPip() {
@@ -2979,6 +3484,40 @@ function renderPip() {
   }
 }
 
+const PIP_TRUNCATABLE = ".tname, .tdet, .stext, .opts button, #detail";
+
+function isCut(node) {
+  return node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+}
+
+function placePipTip(tip, target, view) {
+  const box = target.getBoundingClientRect();
+  const width = tip.offsetWidth, height = tip.offsetHeight;
+  const left = Math.max(4, Math.min(view.innerWidth - width - 4, box.left + box.width / 2 - width / 2));
+  const below = box.bottom + 6;
+  const top = below + height <= view.innerHeight - 4 ? below : Math.max(4, box.top - height - 6);
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+}
+
+function setupPipTips(view) {
+  const doc = view.document;
+  const tip = doc.createElement("div");
+  tip.className = "ptip";
+  tip.hidden = true;
+  const hide = () => { tip.hidden = true; };
+  doc.addEventListener("mouseover", (ev) => {
+    const target = ev.target.closest(PIP_TRUNCATABLE);
+    if (!target || !isCut(target)) return hide();
+    tip.textContent = target.textContent;
+    if (!tip.isConnected) doc.body.append(tip);
+    tip.hidden = false;
+    placePipTip(tip, target, view);
+  });
+  doc.documentElement.addEventListener("mouseleave", hide);
+  view.addEventListener("resize", hide);
+}
+
 const PIP_STYLE = `
 :root { --u: min(1vw, .8vh); }
 * { box-sizing: border-box; }
@@ -2993,16 +3532,16 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 #main.blocked #avatar { border-color: var(--blocked); }
 #flag { position: absolute; top: 1vmin; right: 1vmin; width: 9vmin; height: 9vmin; border-radius: 50%; background: var(--blocked); color: #1f1d1a; display: grid; place-items: center; font-weight: 800; font-size: 6vmin; }
 #flag[hidden] { display: none; }
-#name { font-weight: 700; font-size: max(13px, calc(var(--u) * 4.8)); line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
-#state { font-size: max(10px, calc(var(--u) * 3)); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+#name { font-weight: 700; font-size: clamp(5px, calc(var(--u) * 3), 17px); line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
+#state { font-size: clamp(5px, calc(var(--u) * 2), 11px); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 #main.working #state { color: var(--working); }
 #main.blocked #state { color: var(--blocked); }
 #speech:empty, #detail:empty { display: none; }
 #speech { width: 100%; order: -1; margin-bottom: calc(var(--u) * 2.2); }
 #main.hasSpeech #state { display: none; }
 #main.hasSpeech #avatar { width: calc(var(--u) * 24); }
-#detail { font-size: max(10px, calc(var(--u) * 2.8)); color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#plan { order: -1; flex: none; width: 100%; padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: max(10px, calc(var(--u) * 2.8)); color: var(--muted); font-variant-numeric: tabular-nums; }
+#detail { font-size: clamp(5px, calc(var(--u) * 2), 12px); color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plan { order: -1; flex: none; width: 100%; padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: clamp(5px, calc(var(--u) * 2.1), 12px); color: var(--muted); font-variant-numeric: tabular-nums; }
 #plan:empty { display: none; }
 #main[hidden], #list[hidden], #thumbs[hidden] { display: none; }
 #list { flex: 1; min-height: 0; width: 100%; padding: calc(var(--u) * 1.2); display: grid; gap: calc(var(--u) * 1.2); }
@@ -3014,36 +3553,46 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 .tile.blocked .tav { border-color: var(--blocked); }
 .tav img { width: 100%; height: 100%; object-fit: cover; }
 .tcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 4cqmin 5cqmin; display: flex; flex-direction: column; gap: .6cqmin; text-align: left; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 72%, transparent) 45%); }
-.tname { font-weight: 700; font-size: max(12px, 10.5cqmin); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tname { font-weight: 700; font-size: clamp(5px, calc(var(--u) * 3.1), 14px); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .speech { position: relative; background: var(--surface); border: max(1px, calc(var(--u) * .3)) solid var(--line); border-radius: calc(var(--u) * 1.8); padding: calc(var(--u) * 1) calc(var(--u) * 1.8); text-align: left; min-width: 0; }
 .speech::before { content: ""; position: absolute; left: 50%; bottom: calc(var(--u) * -.9); width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); background: var(--surface); border: inherit; border-width: 0 max(1px, calc(var(--u) * .3)) max(1px, calc(var(--u) * .3)) 0; transform: translateX(-50%) rotate(45deg); }
 .speech.waiting { border-color: var(--blocked); }
-.speech .who { display: flex; align-items: center; gap: calc(var(--u) * 1); color: var(--muted); font-size: max(10px, calc(var(--u) * 2.6)); }
+.speech .who { display: flex; align-items: center; gap: calc(var(--u) * 1); color: var(--muted); font-size: clamp(5px, calc(var(--u) * 1.9), 11px); }
 .speech .who b { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); min-width: 5px; min-height: 5px; border-radius: 50%; flex: none; background: var(--working); animation: blink 1s infinite; }
 .speech.waiting .who { color: var(--blocked); font-weight: 600; }
 .speech.waiting .who b { background: var(--blocked); }
-.speech .stext { color: var(--ink); font-size: max(12px, calc(var(--u) * 3.4)); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.speech .stext { color: var(--ink); font-size: clamp(5px, calc(var(--u) * 2.5), 14px); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .speech .opts { display: flex; flex-direction: column; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * .9); }
-.speech .opts button { font: inherit; font-size: max(11px, calc(var(--u) * 3)); text-align: left; padding: calc(var(--u) * .5) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.2); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speech .opts button { font: inherit; font-size: clamp(5px, calc(var(--u) * 2.3), 13px); text-align: left; padding: calc(var(--u) * .5) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.2); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .speech .opts button:hover { border-color: var(--blocked); }
 @keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 .tile .speech { padding: 1.6cqmin 3cqmin; border-radius: 3cqmin; margin: .6cqmin 0; }
 .tile .speech::before { display: none; }
-.tile .speech .who { font-size: max(9px, 6cqmin); gap: 2cqmin; }
+.tile .speech .who { font-size: clamp(5px, calc(var(--u) * 2), 10px); gap: 2cqmin; }
 .tile .speech .who b { width: 3cqmin; height: 3cqmin; }
-.tile .speech .stext { font-size: max(10px, 8cqmin); -webkit-line-clamp: 2; }
+.tile .speech .stext { font-size: clamp(5px, calc(var(--u) * 3), 13px); -webkit-line-clamp: 2; }
 .tile .speech .opts { margin-top: 1.2cqmin; gap: .8cqmin; }
-.tile .speech .opts button { font-size: max(9px, 7cqmin); padding: .6cqmin 2.4cqmin; border-radius: 2cqmin; }
-.tdet { font-size: max(9px, 7cqmin); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .speech .opts button { font-size: clamp(5px, calc(var(--u) * 2.3), 11px); padding: .6cqmin 2.4cqmin; border-radius: 2cqmin; }
+.tdet { font-size: clamp(5px, calc(var(--u) * 2.2), 11px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdet:empty { display: none; }
-.tile.talk { justify-content: flex-start; gap: 3cqmin; padding: 2cqmin 3cqmin 3cqmin; }
-.tile.talk .tav { flex: none; width: min(22cqw, 22cqh); margin: 0; }
+.tile.talk { justify-content: center; gap: 3cqmin; padding: 2cqmin 3cqmin 3cqmin; }
+.tile.talk .tav { flex: 0 1 auto; min-height: 0; width: min(30cqw, 30cqh); margin: 0; }
 .tile.talk .tcap { position: static; background: none; padding: 0; align-items: center; text-align: center; width: 100%; }
 .tile.talk .tname { max-width: 100%; }
 .tile.talk .tdet, .tile.talk .tflag { display: none; }
 .tile.talk > .speech { flex: none; width: 100%; margin: 0; }
+.tile.talk .tcap { flex: none; }
+@container (max-height: 120px) { .speech .who { display: none; } }
+@container (max-height: 70px) { #list:not(.lines) .tile.talk .tav { display: none; } #list:not(.lines) .tile.talk .tname { display: none; } }
+#list.lines .tile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; justify-items: start; column-gap: 3cqh; row-gap: 2cqh; padding: 0 3cqh; }
+#list.lines .tile .tav { grid-column: 1; grid-row: 1 / span 2; align-self: center; width: min(56cqh, 18cqw); margin: 0; }
+#list.lines .tile .speech { grid-column: 2; grid-row: 1; align-self: end; margin: 0; width: 100%; }
+#list.lines .tile .tcap { grid-column: 2; grid-row: 2; position: static; background: none; padding: 0; align-items: flex-start; text-align: left; align-self: start; min-width: 0; max-width: 100%; }
+#list.lines .tile:not(.talk) .tcap { grid-row: 1 / span 2; align-self: center; }
 .tflag { position: absolute; top: 4cqmin; right: 4cqmin; width: 11cqmin; height: 11cqmin; border-radius: 50%; background: var(--blocked); color: #1f1d1a; display: grid; place-items: center; font-weight: 800; font-size: 8cqmin; }
-.tile.more { justify-content: center; font-size: max(10px, 22cqmin); font-weight: 700; color: var(--muted); background: var(--surface-2); }
+.ptip { position: fixed; z-index: 20; max-width: min(320px, 92vw); max-height: 70vh; overflow: hidden; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: clamp(6px, calc(var(--u) * 2.8), 12px); line-height: 1.35; text-align: left; overflow-wrap: anywhere; box-shadow: 0 6px 18px rgba(0,0,0,.4); pointer-events: none; }
+.ptip[hidden] { display: none; }
+#list .more { grid-column: 1 / -1; text-align: center; font-size: clamp(5px, calc(var(--u) * 2.4), 12px); font-weight: 700; color: var(--muted); line-height: 1.3; }
 #plan .win { display: flex; align-items: center; gap: calc(var(--u) * 1.1); max-width: 100%; white-space: nowrap; }
 #plan .win.week { opacity: .85; }
 #plan .track { width: calc(var(--u) * 9); height: calc(var(--u) * 1.2); min-height: 3px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
@@ -3123,7 +3672,8 @@ async function openPip() {
     syncPipTheme();
     win.document.body.innerHTML = '<div id="main" class="idle"><div id="avatar"><div id="face"></div><b id="flag" hidden>!</b></div><div id="name"></div><div id="state"></div><div id="speech"></div><div id="detail"></div></div><div id="plan"></div><div id="list" hidden></div><div id="thumbs"></div>';
     win.document.title = t("title");
-    win.addEventListener("resize", () => { const box = win.document.getElementById("list"); if (box && !box.hidden) layoutPipGrid(box, Number(box.dataset.count) || 0); });
+    setupPipTips(win);
+    win.addEventListener("resize", () => renderPip());
     win.addEventListener("pagehide", () => { pipWin = null; setPipWanted(false); });
     setPipWanted(true);
     renderPip();
@@ -3659,8 +4209,7 @@ async function boot() {
   layout();
   setupExtras();
   setupTabs();
-  window.addEventListener("resize", () => { layout(); queueFit(); });
-  if (window.ResizeObserver) { const grid = document.querySelector("#view-tokens .usage-grid"); if (grid) new ResizeObserver(queueFit).observe(grid); }
+  window.addEventListener("resize", () => { layout(); });
   tick().then(schedulePoll);
 }
 

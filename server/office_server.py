@@ -436,15 +436,108 @@ def weighted_tokens(fresh, cache_write_5m, cache_write_1h, cache_read, output):
 agent_stage_cache = {}
 
 
+MAIN_THREAD = "main"
+
+
+def agent_kind(sub_path):
+    """The subagent type recorded next to its transcript, or None."""
+    meta = sub_path.with_name(sub_path.stem + ".meta.json")
+    try:
+        return json.loads(read_text(meta)).get("agentType")
+    except (ValueError, AttributeError):
+        return None
+
+
+def add_agent(agents, kind, sums):
+    slot = agents.setdefault(kind, {"weighted": 0, "runs": 0})
+    slot["weighted"] += weighted_tokens(sums[0], sums[1] - sums[4], sums[4], sums[2], sums[3])
+    slot["runs"] += 1
+
+
+def transcript_agents(path, subs):
+    """Where a recorded session's tokens went, read from its transcripts: the main conversation and each
+    subagent type. It parses with its own trackers, so it never shares state with the monitor thread."""
+    agents = {}
+    try:
+        for transcript in [path, *subs]:
+            tracker = TranscriptUsage()
+            tracker.feed(transcript)
+            kind = MAIN_THREAD if transcript == path else agent_kind(transcript) or "subagent"
+            add_agent(agents, kind, tracker.totals())
+    except OSError:
+        return None
+    return agents
+
+
+# Reading the transcripts of old sessions takes minutes, so it happens in one background thread and the
+# result is saved: requests never wait for it, and it survives restarts and the cleanup of transcripts.
+split_lock = threading.Lock()
+split_state = {"known": None, "queue": {}, "running": False, "done": 0}
+
+
+def known_splits():
+    if split_state["known"] is None:
+        try:
+            split_state["known"] = json.loads(read_text(CONFIG.office_dir / "agents.json"))
+        except (ValueError, OSError):
+            split_state["known"] = {}
+    return split_state["known"]
+
+
+def save_splits():
+    CONFIG.office_dir.mkdir(parents=True, exist_ok=True)
+    target = CONFIG.office_dir / "agents.json"
+    temp = target.with_suffix(".tmp")
+    temp.write_text(json.dumps(dict(known_splits())), encoding="utf-8")
+    temp.replace(target)
+
+
+def compute_splits():
+    try:
+        while True:
+            with split_lock:
+                if not split_state["queue"]:
+                    break
+                session_id, (path, subs, stamp) = split_state["queue"].popitem()
+            try:
+                agents = transcript_agents(path, subs)
+                if agents:
+                    known_splits()[session_id] = {"stamp": stamp, "agents": agents}
+                    split_state["done"] += 1
+                    if split_state["done"] % 10 == 0:
+                        save_splits()
+            except Exception as error:  # one unreadable transcript must not stop the others
+                print(f"agent split failed for {session_id}: {error}", file=sys.stderr)
+            time.sleep(0.02)
+        save_splits()
+    finally:
+        with split_lock:
+            split_state["running"] = False
+
+
+def session_split(session_id, path):
+    """The saved split of a session. A missing or outdated one is queued and arrives on a later request."""
+    known = known_splits().get(session_id)
+    if path is not None:
+        try:
+            subs = sorted(path.with_suffix("").glob("subagents/*.jsonl"))
+            stamp = [path.stat().st_mtime, len(subs)]
+        except OSError:
+            return known and known["agents"]
+        if not known or known["stamp"] != stamp:
+            with split_lock:
+                split_state["queue"][session_id] = (path, subs, stamp)
+                if not split_state["running"]:
+                    split_state["running"] = True
+                    threading.Thread(target=compute_splits, daemon=True).start()
+    return known and known["agents"]
+
+
 def agent_stage(sub_path):
     """Stage implied by a subagent's type (e.g. a verifier subagent is review work), or None."""
     if sub_path in agent_stage_cache:
         return agent_stage_cache[sub_path]
-    meta = sub_path.with_name(sub_path.stem + ".meta.json")
-    try:
-        kind = json.loads(read_text(meta)).get("agentType")
-    except (ValueError, AttributeError):
-        return None
+    kind = agent_kind(sub_path)
     if not kind:
         return None
     agent_stage_cache[sub_path] = stage_for("agent:" + kind)
@@ -484,13 +577,18 @@ def session_tokens(path):
     main = usage_of(path)
     sums = main.totals()
     subagents = 0
+    agents = {}
+    add_agent(agents, MAIN_THREAD, sums)
     sub_dir = path.with_suffix("") / "subagents"
     if sub_dir.is_dir():
         for sub_path in sub_dir.glob("*.jsonl"):
             subagents += 1
-            for i, value in enumerate(usage_of(sub_path).totals()):
+            totals = usage_of(sub_path).totals()
+            add_agent(agents, agent_kind(sub_path) or "subagent", totals)
+            for i, value in enumerate(totals):
                 sums[i] += value
     return {
+        "agents": agents,
         "input": sums[0], "cacheWrite": sums[1], "cacheRead": sums[2], "output": sums[3],
         "total": sum(sums[:4]), "weighted": weighted_tokens(sums[0], sums[1] - sums[4], sums[4], sums[2], sums[3]),
         "context": main.last_context, "model": main.model, "subagents": subagents,
@@ -825,7 +923,7 @@ def usage_record(session_id, name, role, tokens, effort, source):
         "startedAt": tokens.get("firstAt"), "endedAt": tokens.get("lastAt"), "turns": tokens.get("turns"),
         "input": tokens["input"], "cacheWrite": tokens["cacheWrite"], "cacheRead": tokens["cacheRead"],
         "output": tokens["output"], "weighted": tokens["weighted"], "maxContext": tokens.get("maxContext"),
-        "subagents": tokens["subagents"], "stages": tokens.get("stages"),
+        "subagents": tokens["subagents"], "agents": tokens.get("agents"), "stages": tokens.get("stages"),
         "stagesVer": CONFIG.stages_digest if tokens.get("stages") else None,
     }
 
@@ -853,6 +951,11 @@ def load_ledger():
 USAGE_WINDOW_DAYS = 30
 USAGE_MAX_DAYS = 366
 USAGE_TASKS_SENT = 300
+USAGE_POINTS_SENT = 500
+# upper limits of the distribution charts: context in tokens, size in weighted tokens, duration in minutes
+USAGE_BUCKETS = {"context": (50_000, 100_000, 150_000, 200_000, 300_000),
+                 "size": (1_000_000, 5_000_000, 20_000_000, 50_000_000),
+                 "duration": (15, 60, 180, 480, 1440)}
 usage_cache = {"key": None, "data": None}
 
 
@@ -886,7 +989,7 @@ def usage_summary(start=None, end=None):
         mtime = None
     today = datetime.now().astimezone().date()
     first, last = usage_range(start, end, today)
-    key = (mtime, today, first, last)
+    key = (mtime, today, first, last, split_state["done"])
     if usage_cache["key"] == key:
         return usage_cache["data"]
     latest = {}
@@ -900,7 +1003,8 @@ def usage_summary(start=None, end=None):
     days = {}
     for offset in range((last - first).days, -1, -1):
         day = (last - timedelta(days=offset)).isoformat()
-        days[day] = {"date": day, "total": 0, "roles": {}}
+        days[day] = {"date": day, "total": 0, "roles": {}, "models": {}, "sessions": 0, "subagents": 0, "turns": 0, "roleSessions": {}, "modelSessions": {},
+                     "promptTokens": 0, "cacheRead": 0}
     totals = {"today": 0, "week": 0, "month": 0}
     counts = {"today": 0, "week": 0, "month": 0}
     tasks, models = {}, {}
@@ -908,6 +1012,10 @@ def usage_summary(start=None, end=None):
     raw = {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}
     sessions = 0
     seen_roles = set()
+    points, starts = [], {}
+    agents, agent_sessions = {}, 0
+    transcripts = {path.stem: path for folder in project_folders() for path in folder.glob("*.jsonl")}
+    histograms = {name: [{"sessions": 0, "weighted": 0} for _ in range(len(limits) + 1)] for name, limits in USAGE_BUCKETS.items()}
     for record in latest.values():
         when = parse_time(record.get("endedAt") or record.get("startedAt"))
         if when is None:
@@ -934,7 +1042,7 @@ def usage_summary(start=None, end=None):
             day["roles"][share_role] = day["roles"].get(share_role, 0) + share
         totals["month"] += weighted
         task = tasks.setdefault(record.get("task") or record.get("name") or "?",
-                                {"weighted": 0, "sessions": 0, "roles": {}, "lastAt": None})
+                                {"weighted": 0, "sessions": 0, "roles": {}, "roleSessions": {}, "lastAt": None})
         task["weighted"] += weighted
         task["sessions"] += 1
         for share_role, share in shares.items():
@@ -943,6 +1051,38 @@ def usage_summary(start=None, end=None):
         task["lastAt"] = max(task["lastAt"] or stamp, stamp)
         model = record.get("model") or "?"
         models[model] = models.get(model, 0) + weighted
+        day["models"][model] = day["models"].get(model, 0) + weighted
+        day["modelSessions"][model] = day["modelSessions"].get(model, 0) + 1
+        # a session is counted once, under the role that used most of it
+        main_role = max(shares, key=shares.get)
+        day["roleSessions"][main_role] = day["roleSessions"].get(main_role, 0) + 1
+        task["roleSessions"][main_role] = task["roleSessions"].get(main_role, 0) + 1
+        day["sessions"] += 1
+        day["turns"] += record.get("turns") or 0
+        day["subagents"] += record.get("subagents") or 0
+        day["cacheRead"] += record.get("cacheRead") or 0
+        day["promptTokens"] += sum(record.get(k) or 0 for k in ("input", "cacheWrite", "cacheRead"))
+        began = parse_time(record.get("startedAt")) or when
+        slot = starts.setdefault((began.weekday(), began.hour), [0, 0])
+        slot[0] += 1
+        slot[1] += weighted
+        split = record.get("agents") or session_split(record.get("sessionId"), transcripts.get(record.get("sessionId")))
+        if split:
+            agent_sessions += 1
+            for kind, part in split.items():
+                slot = agents.setdefault(kind, {"weighted": 0, "runs": 0})
+                slot["weighted"] += part.get("weighted") or 0
+                slot["runs"] += part.get("runs") or 0
+        ended = parse_time(record.get("endedAt")) or when
+        measures = {"context": record.get("maxContext") or 0, "size": weighted,
+                    "duration": max(0, (ended - began).total_seconds() / 60)}
+        for name, value in measures.items():
+            if value or name != "context":
+                bucket = histograms[name][sum(value >= limit for limit in USAGE_BUCKETS[name])]
+                bucket["sessions"] += 1
+                bucket["weighted"] += weighted
+        points.append({"name": record.get("name") or "?", "role": role, "date": when.date().isoformat(),
+                       "turns": record.get("turns") or 0, "weighted": weighted})
         fresh = record.get("input") or 0
         output = record.get("output") or 0
         cache_read = record.get("cacheRead") or 0
@@ -959,11 +1099,14 @@ def usage_summary(start=None, end=None):
         "windowDays": (last - first).days + 1, "range": {"from": first.isoformat(), "to": last.isoformat()},
         "isDefaultRange": (last, (last - first).days + 1) == (today, USAGE_WINDOW_DAYS), "sessions": sessions, "totals": totals, "sessionCounts": counts,
         "days": list(days.values()), "tasks": top[:USAGE_TASKS_SENT], "taskCount": len(tasks),
+        "histograms": histograms, "agents": agents, "agentSessions": agent_sessions, "agentsPending": agent_sessions < sessions and (bool(split_state["queue"]) or split_state["running"]),
+        "points": sorted(points, key=lambda p: p["weighted"], reverse=True)[:USAGE_POINTS_SENT],
+        "starts": [{"weekday": d, "hour": h, "sessions": v[0], "weighted": v[1]} for (d, h), v in sorted(starts.items())],
         "orchestrator": orchestrator["weighted"] if orchestrator else 0,
-        "models": models, "composition": {k: round(v) for k, v in composition.items()}, "raw": raw,
+        "models": models, "modelList": sorted({r.get("model") or "?" for r in latest.values()}), "composition": {k: round(v) for k, v in composition.items()}, "raw": raw,
         "roles": [*CONFIG.role_keys, "orchestrator", *sorted(seen_roles - set(CONFIG.role_keys) - {"orchestrator"})],
     }
-    usage_cache["key"], usage_cache["data"] = key, data
+    usage_cache["key"], usage_cache["data"] = None if data["agentsPending"] else key, data
     return data
 
 
