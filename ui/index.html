@@ -1028,7 +1028,7 @@ const STRINGS = {
     usageFilterRole: "all roles", usageFilterSearch: "search task…", usageNoMatch: "No task matches the filter.",
     usageNote: "Weighted tokens: input ×1, cache write ×1.25–2, cache read ×0.1, output ×5. Finished sessions of the selected period (last 30 days by default), grouped by end date.",
     usageSessions: (n) => `${n} session(s)`, usageOrchestratorTask: "orchestrator (no task)", usageTaskCount: (shown, total) => `top ${shown} of ${total}`, formationTitle: "Arrange the desks", themeTitle: "Scene and avatars",
-    pipLabel: "always on top", pipTitle: "Floating window, always on top, showing who is working", pipArmed: "click anywhere to open", pipUnsupported: "needs Edge or Chrome 116+", pipIdle: "idle",
+    pipLabel: "always on top", pipTitle: "Floating window, always on top, showing who is working", pipArmed: "click anywhere to open", pipUnsupported: "needs Edge or Chrome 116+", pipIdle: "idle", pipFontDown: "Smaller text", pipFontUp: "Larger text",
     dispatched: "Dispatched", handoff: "Handoff", archived: "Archived", opened: "Opened", cleaned: "Cleaned",
     cleanSessions: "clean sessions", cleaning: "cleaning…", cleanConfirm: (n) => `remove ${n}?`,
     cleanTitle: (n) => `remove ${n} stopped/done session(s) from claude agents; active ones stay`, cleanNone: "no stopped sessions to clean",
@@ -1077,7 +1077,7 @@ const STRINGS = {
     usageFilterRole: "todos os papéis", usageFilterSearch: "buscar tarefa…", usageNoMatch: "Nenhuma tarefa corresponde ao filtro.",
     usageNote: "Tokens ponderados: input ×1, escrita de cache ×1,25–2, leitura de cache ×0,1, output ×5. Sessões encerradas do período escolhido (últimos 30 dias por padrão), agrupadas pela data de término.",
     usageSessions: (n) => `${n} sessão(ões)`, usageOrchestratorTask: "orquestrador (sem tarefa)", usageTaskCount: (shown, total) => `top ${shown} de ${total}`, formationTitle: "Organiza as mesas numa formação", themeTitle: "Tema dos avatares",
-    pipLabel: "always on top", pipTitle: "Janela flutuante, sempre no topo, mostrando quem está trabalhando", pipArmed: "clique em qualquer lugar para abrir", pipUnsupported: "precisa do Edge ou Chrome 116+", pipIdle: "parado",
+    pipLabel: "always on top", pipTitle: "Janela flutuante, sempre no topo, mostrando quem está trabalhando", pipArmed: "clique em qualquer lugar para abrir", pipUnsupported: "precisa do Edge ou Chrome 116+", pipIdle: "parado", pipFontDown: "Diminuir fonte", pipFontUp: "Aumentar fonte",
     dispatched: "Despachou", handoff: "Handoff", archived: "Arquivou", opened: "Abriu", cleaned: "Limpou",
     cleanSessions: "limpar sessões", cleaning: "limpando…", cleanConfirm: (n) => `remover ${n}?`,
     cleanTitle: (n) => `remove ${n} sessão(ões) paradas/concluídas do claude agents; as ativas ficam`, cleanNone: "nenhuma sessão parada para limpar",
@@ -3258,6 +3258,40 @@ let pipWin = null;
 let pipSignature = null;
 let pipWanted = false;
 const PIP_KEY = "agent-office-pip";
+const PIP_FONT_KEY = "agent-office-pip-font";
+const PIP_FONT_MIN = .7;
+const PIP_FONT_MAX = 2;
+const PIP_FONT_STEP = .1;
+let pipFontScale = 1;
+try { pipFontScale = clampPipFont(Number(localStorage.getItem(PIP_FONT_KEY)) || 1); } catch {}
+
+function clampPipFont(value) {
+  return Math.round(Math.min(PIP_FONT_MAX, Math.max(PIP_FONT_MIN, value)) * 10) / 10;
+}
+
+function applyPipFont() {
+  if (!pipWin) return;
+  const doc = pipWin.document;
+  doc.documentElement.style.setProperty("--fs", pipFontScale);
+  doc.getElementById("font-down").disabled = pipFontScale <= PIP_FONT_MIN;
+  doc.getElementById("font-up").disabled = pipFontScale >= PIP_FONT_MAX;
+}
+
+function setPipFont(value) {
+  pipFontScale = clampPipFont(value);
+  try { localStorage.setItem(PIP_FONT_KEY, String(pipFontScale)); } catch {}
+  applyPipFont();
+  renderPip();
+}
+
+function setupPipFontButtons(doc) {
+  [["font-down", -PIP_FONT_STEP, "pipFontDown"], ["font-up", PIP_FONT_STEP, "pipFontUp"]].forEach(([id, step, label]) => {
+    const button = doc.getElementById(id);
+    button.title = t(label);
+    button.setAttribute("aria-label", t(label));
+    button.addEventListener("click", () => setPipFont(pipFontScale + step));
+  });
+}
 
 function pipActive() {
   const subs = lastLive.filter((a) => a.kind === "subagent");
@@ -3326,7 +3360,7 @@ const PIP_MAX_TILES = 12;
 
 // A small window shows three agents; a bigger one shows as many as fit.
 function pipCapacity(view) {
-  const width = view.innerWidth, height = view.innerHeight;
+  const width = view.innerWidth / pipFontScale, height = view.innerHeight / pipFontScale;
   if (width < 700 || height < 560) return PIP_SMALL_MAX;
   return Math.min(PIP_MAX_TILES, Math.floor(width / 190) * Math.floor(height / 170));
 }
@@ -3541,8 +3575,14 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 #main.hasSpeech #state { display: none; }
 #main.hasSpeech #avatar { width: calc(var(--u) * 24); }
 #detail { font-size: clamp(5px, calc(var(--u) * 2), 12px); color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#plan { order: -1; flex: none; width: 100%; padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: clamp(5px, calc(var(--u) * 2.1), 12px); color: var(--muted); font-variant-numeric: tabular-nums; }
-#plan:empty { display: none; }
+#bar { order: -1; flex: none; width: 100%; display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; }
+#plan { flex: 1; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .4) calc(var(--u) * 3); font-size: clamp(5px, calc(var(--u) * 2.1), 12px); color: var(--muted); font-variant-numeric: tabular-nums; }
+#plan:empty { visibility: hidden; }
+#zoom { flex: none; display: flex; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); overflow: hidden; }
+#zoom button { width: 22px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+#zoom button + button { border-left: 1px solid var(--line); }
+#zoom button:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+#zoom button:disabled { opacity: .35; cursor: default; }
 #main[hidden], #list[hidden], #thumbs[hidden] { display: none; }
 #list { flex: 1; min-height: 0; width: 100%; padding: calc(var(--u) * 1.2); display: grid; gap: calc(var(--u) * 1.2); }
 .tile { position: relative; min-width: 0; min-height: 0; container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); border: max(2px, calc(var(--u) * .45)) solid var(--line); border-radius: calc(var(--u) * 2); overflow: hidden; }
@@ -3664,15 +3704,17 @@ async function openPip() {
     pipWin = win;
     pipSignature = null;
     const style = win.document.createElement("style");
-    style.textContent = PIP_STYLE;
+    style.textContent = PIP_STYLE.replace(/font-size: (clamp\([^;]+\));/g, "font-size: calc($1 * var(--fs, 1));");
     win.document.head.append(style);
     const themeStyle = win.document.createElement("style");
     themeStyle.id = "theme";
     win.document.head.append(themeStyle);
     syncPipTheme();
-    win.document.body.innerHTML = '<div id="main" class="idle"><div id="avatar"><div id="face"></div><b id="flag" hidden>!</b></div><div id="name"></div><div id="state"></div><div id="speech"></div><div id="detail"></div></div><div id="plan"></div><div id="list" hidden></div><div id="thumbs"></div>';
+    win.document.body.innerHTML = '<div id="main" class="idle"><div id="avatar"><div id="face"></div><b id="flag" hidden>!</b></div><div id="name"></div><div id="state"></div><div id="speech"></div><div id="detail"></div></div><div id="bar"><div id="plan"></div><div id="zoom"><button type="button" id="font-down">−</button><button type="button" id="font-up">+</button></div></div><div id="list" hidden></div><div id="thumbs"></div>';
     win.document.title = t("title");
     setupPipTips(win);
+    setupPipFontButtons(win.document);
+    applyPipFont();
     win.addEventListener("resize", () => renderPip());
     win.addEventListener("pagehide", () => { pipWin = null; setPipWanted(false); });
     setPipWanted(true);
