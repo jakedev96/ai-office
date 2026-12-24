@@ -201,8 +201,44 @@ def describe_action(block):
     return name
 
 
+BROWSER_TOOL = re.compile(r"claude[-_]in[-_]chrome|claude_browser|playwright|chrome[-_]?devtools", re.IGNORECASE)
+COMMAND_START = r"(?:^|&&|\|\||;)\s*"
+GIT_COMMAND = re.compile(COMMAND_START + r"(?:git\s+(?:-C\s+\S+\s+)?(?:commit|push)\b|gh\s+pr\s+create\b)", re.MULTILINE)
+HEADLESS_COMMAND = re.compile(COMMAND_START + r"(?:npx\s+)?playwright\s+(?:test|screenshot)\b|\s--headless\b", re.MULTILINE)
+SOURCE_FILE = r"[\w./@-]+\.(?:tsx?|jsx?|mjs|py|css|scss|html|sql|vue|go|rs|tf|sh)\b"
+# shell writes into source files; temp files, variables (scratch dirs) and /dev are not construction
+SHELL_WRITE = re.compile(r"(?<![\d&<=-])>>?[ \t]*[\"']?(?!/tmp/|/dev/|\$)" + SOURCE_FILE
+                         + r"|\bsed[ \t]+-i\b[^\n|;&]*\.(?:tsx?|jsx?|py|css|scss|html|sql)\b"
+                         + "|" + COMMAND_START + r"git[ \t]+apply\b", re.MULTILINE)
+SCRIPT_WRITE = re.compile(r"\.write_text\(|\bopen\([^)\n]*,[ \t]*[\"'][wa]")
+QUOTED_SOURCE = re.compile(r"[\"'](?!/tmp/)(?=[\w.@-]*/)" + SOURCE_FILE + r"[\"']")
+HEREDOC = re.compile(r"(<<-?[ \t]*[\"']?(\w+)[\"']?[^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.DOTALL | re.MULTILINE)
+
+
+def bash_label(command):
+    """Stage signal of a shell command, or "" when it says nothing about the stage."""
+    shell = HEREDOC.sub(r"\1", command)  # heredoc bodies are data, not commands
+    if GIT_COMMAND.search(shell):
+        return "@git"
+    if HEADLESS_COMMAND.search(shell):
+        return "@browser"
+    scripted = SCRIPT_WRITE.search(command) and QUOTED_SOURCE.search(command)
+    return "@edit" if scripted or SHELL_WRITE.search(shell) else ""
+
+
+def stage_label(tool, tool_input):
+    """What a tool call says about the current stage: a skill name, "@edit", "@browser" or "@git"."""
+    if tool == "Skill":
+        return str(tool_input.get("skill", ""))
+    if tool in EDIT_TOOLS:
+        return "@edit"
+    if tool == "Bash":
+        return bash_label(str(tool_input.get("command", "")))
+    return "@browser" if BROWSER_TOOL.search(tool or "") else ""
+
+
 def stage_for(label):
-    """Map a skill name (or "@edit" for file edits) to a configured stage desk."""
+    """Map a stage label (skill name, "@..." signal, "agent:type" or "task:description") to a desk."""
     for stage in CONFIG.stages:
         if stage["match"].search(label):
             return stage["role"]
@@ -313,7 +349,7 @@ class TranscriptUsage:
                 tool = block.get("name")
                 self.last_action = describe_action(block)
                 self.last_action_at = codex_source.iso_ms(entry.get("timestamp")) or self.last_action_at
-                label = str((block.get("input") or {}).get("skill", "")) if tool == "Skill" else "@edit" if tool in EDIT_TOOLS else ""
+                label = stage_label(tool, block.get("input") or {})
                 if label:
                     self.mark_stage(label, entry.get("timestamp"))
         if not self.loaded_orchestrator:
@@ -534,13 +570,15 @@ def session_split(session_id, path):
 
 
 def agent_stage(sub_path):
-    """Stage implied by a subagent's type (e.g. a verifier subagent is review work), or None."""
+    """Stage implied by a subagent's type (a verifier is review work) or, for generic types, by the
+    description of the task it was given. None when neither says."""
     if sub_path in agent_stage_cache:
         return agent_stage_cache[sub_path]
     kind = agent_kind(sub_path)
     if not kind:
         return None
-    agent_stage_cache[sub_path] = stage_for("agent:" + kind)
+    task = str(subagent_meta(sub_path).get("description") or "")
+    agent_stage_cache[sub_path] = stage_for("agent:" + kind) or stage_for("task:" + task)
     return agent_stage_cache[sub_path]
 
 
@@ -652,7 +690,7 @@ def live_subagents(path, parent):
         out.append({
             "kind": "subagent", "name": meta.get("agentType") or "subagent", "parent": parent,
             "doing": tracker.last_action or meta.get("description") or "",
-            "at": codex_source.iso_ms(tracker.first_at) or 0, "stage": agent_stage(sub_path),
+            "at": codex_source.iso_ms(tracker.first_at) or 0, "stage": agent_stage(sub_path) or tracker.current_stage,
         })
     return out
 
@@ -666,15 +704,18 @@ def stage_sessions(entry, path):
     if not marks:
         return []
     current_stage = max(marks, key=marks.get)
+    # a background subagent keeps its desk working even while the main session waits for it
+    running = {a["stage"]: a["doing"] for a in live_subagents(path, entry["name"]) if a["stage"]}
     out = []
     for stage, at in marks.items():
-        live = stage == current_stage
-        status = ("working" if entry["busy"] else "idle") if live else "done"
+        live = stage == current_stage or stage in running
+        busy = stage in running or (live and entry["busy"])
+        status = "working" if busy else "idle" if live else "done"
         out.append({
             "id": f"{entry['id']}:{stage}", "name": f"{stage}-{entry['name']}", "role": stage, "status": status,
-            "busy": live and entry["busy"], "startedAt": at, "tokens": None, "provider": "stage",
-            "effort": None, "lastActiveAt": at, "doing": entry.get("doing") if live else None,
-            "turnStartedAt": at if live and entry["busy"] else None,
+            "busy": busy, "startedAt": at, "tokens": None, "provider": "stage",
+            "effort": None, "lastActiveAt": at, "doing": running.get(stage) or (entry.get("doing") if live else None),
+            "turnStartedAt": at if busy else None,
         })
     return out
 
