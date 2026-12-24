@@ -52,6 +52,17 @@ def expand(path, workspace):
     return candidate if candidate.is_absolute() else workspace / candidate
 
 
+# Used when the config has stages but no rule for a signal, so nobody has to edit config.json to get it.
+# Each rule lists the usual desk keys for that kind of work; the first one the config has wins.
+DEFAULT_SIGNALS = (
+    (r"^task:(plan|planejar)\b", ("planejar", "plan", "architect")),
+    (r"^@browser$|^task:(qa\b|(test|testar|validar)\b.*\b(browser|navegador)\b)", ("qa", "test")),
+    (r"^task:(review|revis|audit|verif)", ("revisar", "review", "audit")),
+    (r"^@git$|^task:(ship|open|abrir)\b.*\bpr\b", ("enviar", "ship", "git")),
+    (r"^@edit$|^task:(implement|build|fix|corrigir|construir)", ("construir", "build", "implement")),
+)
+
+
 class Config:
     def __init__(self, path):
         self.path = Path(path)
@@ -83,7 +94,8 @@ class Config:
         )
         self.stages = [{"role": r["role"], "match": re.compile(r["match"], re.IGNORECASE)} for r in raw.get("stages", [])]
         self.stage_hours = float(raw.get("stageHours", 6))
-        self.stages_digest = hashlib.md5(json.dumps(raw.get("stages", []), sort_keys=True).encode()).hexdigest()[:8]
+        rules = [raw.get("stages", []), DEFAULT_SIGNALS if raw.get("stages") else []]
+        self.stages_digest = hashlib.md5(json.dumps(rules, sort_keys=True).encode()).hexdigest()[:8]
         self.orchestrator = raw.get("orchestrator", {})
         self.insights = raw.get("insights") or {}
         self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
@@ -237,12 +249,20 @@ def stage_label(tool, tool_input):
     return "@browser" if BROWSER_TOOL.search(tool or "") else ""
 
 
+def default_stage(label):
+    for pattern, desks in DEFAULT_SIGNALS:
+        if re.search(pattern, label, re.IGNORECASE):
+            return next((desk for desk in desks if desk in CONFIG.role_keys), None)
+    return None
+
+
 def stage_for(label):
-    """Map a stage label (skill name, "@..." signal, "agent:type" or "task:description") to a desk."""
+    """Map a stage label (skill name, "@..." signal, "agent:type" or "task:description") to a desk.
+    Rules in the config win; DEFAULT_SIGNALS covers the signals they leave out."""
     for stage in CONFIG.stages:
         if stage["match"].search(label):
             return stage["role"]
-    return None
+    return default_stage(label) if CONFIG.stages else None
 
 
 BURST_GAP_MS = 10 * 60 * 1000
