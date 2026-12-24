@@ -52,6 +52,17 @@ def expand(path, workspace):
     return candidate if candidate.is_absolute() else workspace / candidate
 
 
+# Used when the config has stages but no rule for a signal, so nobody has to edit config.json to get it.
+# Each rule lists the usual desk keys for that kind of work; the first one the config has wins.
+DEFAULT_SIGNALS = (
+    (r"^task:(plan|planejar)\b", ("planejar", "plan", "architect")),
+    (r"^@browser$|^task:(qa\b|(test|testar|validar)\b.*\b(browser|navegador)\b)", ("qa", "test")),
+    (r"^task:(review|revis|audit|verif)", ("revisar", "review", "audit")),
+    (r"^@git$|^task:(ship|open|abrir)\b.*\bpr\b", ("enviar", "ship", "git")),
+    (r"^@edit$|^task:(implement|build|fix|corrigir|construir)", ("construir", "build", "implement")),
+)
+
+
 class Config:
     def __init__(self, path):
         self.path = Path(path)
@@ -83,7 +94,8 @@ class Config:
         )
         self.stages = [{"role": r["role"], "match": re.compile(r["match"], re.IGNORECASE)} for r in raw.get("stages", [])]
         self.stage_hours = float(raw.get("stageHours", 6))
-        self.stages_digest = hashlib.md5(json.dumps(raw.get("stages", []), sort_keys=True).encode()).hexdigest()[:8]
+        rules = [raw.get("stages", []), DEFAULT_SIGNALS if raw.get("stages") else []]
+        self.stages_digest = hashlib.md5(json.dumps(rules, sort_keys=True).encode()).hexdigest()[:8]
         self.orchestrator = raw.get("orchestrator", {})
         self.insights = raw.get("insights") or {}
         self.orchestrator_skill = self.orchestrator.get("skill", "office-orchestrator")
@@ -201,12 +213,56 @@ def describe_action(block):
     return name
 
 
+BROWSER_TOOL = re.compile(r"claude[-_]in[-_]chrome|claude_browser|playwright|chrome[-_]?devtools", re.IGNORECASE)
+COMMAND_START = r"(?:^|&&|\|\||;)\s*"
+GIT_COMMAND = re.compile(COMMAND_START + r"(?:git\s+(?:-C\s+\S+\s+)?(?:commit|push)\b|gh\s+pr\s+create\b)", re.MULTILINE)
+HEADLESS_COMMAND = re.compile(COMMAND_START + r"(?:npx\s+)?playwright\s+(?:test|screenshot)\b|\s--headless\b", re.MULTILINE)
+SOURCE_FILE = r"[\w./@-]+\.(?:tsx?|jsx?|mjs|py|css|scss|html|sql|vue|go|rs|tf|sh)\b"
+# shell writes into source files; temp files, variables (scratch dirs) and /dev are not construction
+SHELL_WRITE = re.compile(r"(?<![\d&<=-])>>?[ \t]*[\"']?(?!/tmp/|/dev/|\$)" + SOURCE_FILE
+                         + r"|\bsed[ \t]+-i\b[^\n|;&]*\.(?:tsx?|jsx?|py|css|scss|html|sql)\b"
+                         + "|" + COMMAND_START + r"git[ \t]+apply\b", re.MULTILINE)
+SCRIPT_WRITE = re.compile(r"\.write_text\(|\bopen\([^)\n]*,[ \t]*[\"'][wa]")
+QUOTED_SOURCE = re.compile(r"[\"'](?!/tmp/)(?=[\w.@-]*/)" + SOURCE_FILE + r"[\"']")
+HEREDOC = re.compile(r"(<<-?[ \t]*[\"']?(\w+)[\"']?[^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.DOTALL | re.MULTILINE)
+
+
+def bash_label(command):
+    """Stage signal of a shell command, or "" when it says nothing about the stage."""
+    shell = HEREDOC.sub(r"\1", command)  # heredoc bodies are data, not commands
+    if GIT_COMMAND.search(shell):
+        return "@git"
+    if HEADLESS_COMMAND.search(shell):
+        return "@browser"
+    scripted = SCRIPT_WRITE.search(command) and QUOTED_SOURCE.search(command)
+    return "@edit" if scripted or SHELL_WRITE.search(shell) else ""
+
+
+def stage_label(tool, tool_input):
+    """What a tool call says about the current stage: a skill name, "@edit", "@browser" or "@git"."""
+    if tool == "Skill":
+        return str(tool_input.get("skill", ""))
+    if tool in EDIT_TOOLS:
+        return "@edit"
+    if tool == "Bash":
+        return bash_label(str(tool_input.get("command", "")))
+    return "@browser" if BROWSER_TOOL.search(tool or "") else ""
+
+
+def default_stage(label):
+    for pattern, desks in DEFAULT_SIGNALS:
+        if re.search(pattern, label, re.IGNORECASE):
+            return next((desk for desk in desks if desk in CONFIG.role_keys), None)
+    return None
+
+
 def stage_for(label):
-    """Map a skill name (or "@edit" for file edits) to a configured stage desk."""
+    """Map a stage label (skill name, "@..." signal, "agent:type" or "task:description") to a desk.
+    Rules in the config win; DEFAULT_SIGNALS covers the signals they leave out."""
     for stage in CONFIG.stages:
         if stage["match"].search(label):
             return stage["role"]
-    return None
+    return default_stage(label) if CONFIG.stages else None
 
 
 BURST_GAP_MS = 10 * 60 * 1000
@@ -237,6 +293,8 @@ class TranscriptUsage:
         self.last_at = None
         self.pending = {}
         self.last_label = None
+        self.bash_calls = {}
+        self.command_labels = {}
 
     def feed(self, path):
         try:
@@ -280,6 +338,7 @@ class TranscriptUsage:
                 for block in content:
                     if isinstance(block, dict) and block.get("type") == "tool_result":
                         self.pending.pop(block.get("tool_use_id"), None)
+                        self.name_command(block)
             if isinstance(content, str) and "<command-name>" in content:
                 for name in re.findall(r"<command-name>/?([^<]+)</command-name>", content):
                     if skill_matches(name.strip()):
@@ -313,7 +372,7 @@ class TranscriptUsage:
                 tool = block.get("name")
                 self.last_action = describe_action(block)
                 self.last_action_at = codex_source.iso_ms(entry.get("timestamp")) or self.last_action_at
-                label = str((block.get("input") or {}).get("skill", "")) if tool == "Skill" else "@edit" if tool in EDIT_TOOLS else ""
+                label = stage_label(tool, block.get("input") or {})
                 if label:
                     self.mark_stage(label, entry.get("timestamp"))
         if not self.loaded_orchestrator:
@@ -323,6 +382,15 @@ class TranscriptUsage:
                     self.loaded_orchestrator = True
                     break
 
+    def name_command(self, result):
+        """Tie a background task id to the description of the Bash call that started it."""
+        description = self.bash_calls.pop(result.get("tool_use_id"), None)
+        if description is None:
+            return
+        started = BACKGROUND_ID.search(json.dumps(result.get("content")))
+        if started:
+            self.command_labels[started.group(1)] = description
+
     def track_activity(self, content):
         if not isinstance(content, list):
             return
@@ -331,6 +399,8 @@ class TranscriptUsage:
                 continue
             if block.get("type") == "tool_use":
                 self.pending[block.get("id")] = {"name": block.get("name"), "input": block.get("input") or {}}
+                if block.get("name") == "Bash":
+                    self.bash_calls[block.get("id")] = str((block.get("input") or {}).get("description") or "")
                 self.last_label = tool_label(block.get("name"), block.get("input") or {})
             elif block.get("type") == "text" and (block.get("text") or "").strip():
                 self.last_label = shorten(block["text"].strip().splitlines()[0])
@@ -534,13 +604,15 @@ def session_split(session_id, path):
 
 
 def agent_stage(sub_path):
-    """Stage implied by a subagent's type (e.g. a verifier subagent is review work), or None."""
+    """Stage implied by a subagent's type (a verifier is review work) or, for generic types, by the
+    description of the task it was given. None when neither says."""
     if sub_path in agent_stage_cache:
         return agent_stage_cache[sub_path]
     kind = agent_kind(sub_path)
     if not kind:
         return None
-    agent_stage_cache[sub_path] = stage_for("agent:" + kind)
+    task = str(subagent_meta(sub_path).get("description") or "")
+    agent_stage_cache[sub_path] = stage_for("agent:" + kind) or stage_for("task:" + task)
     return agent_stage_cache[sub_path]
 
 
@@ -652,7 +724,7 @@ def live_subagents(path, parent):
         out.append({
             "kind": "subagent", "name": meta.get("agentType") or "subagent", "parent": parent,
             "doing": tracker.last_action or meta.get("description") or "",
-            "at": codex_source.iso_ms(tracker.first_at) or 0, "stage": agent_stage(sub_path),
+            "at": codex_source.iso_ms(tracker.first_at) or 0, "stage": agent_stage(sub_path) or tracker.current_stage,
         })
     return out
 
@@ -666,15 +738,18 @@ def stage_sessions(entry, path):
     if not marks:
         return []
     current_stage = max(marks, key=marks.get)
+    # a background subagent keeps its desk working even while the main session waits for it
+    running = {a["stage"]: a["doing"] for a in live_subagents(path, entry["name"]) if a["stage"]}
     out = []
     for stage, at in marks.items():
-        live = stage == current_stage
-        status = ("working" if entry["busy"] else "idle") if live else "done"
+        live = stage == current_stage or stage in running
+        busy = stage in running or (live and entry["busy"])
+        status = "working" if busy else "idle" if live else "done"
         out.append({
             "id": f"{entry['id']}:{stage}", "name": f"{stage}-{entry['name']}", "role": stage, "status": status,
-            "busy": live and entry["busy"], "startedAt": at, "tokens": None, "provider": "stage",
-            "effort": None, "lastActiveAt": at, "doing": entry.get("doing") if live else None,
-            "turnStartedAt": at if live and entry["busy"] else None,
+            "busy": busy, "startedAt": at, "tokens": None, "provider": "stage",
+            "effort": None, "lastActiveAt": at, "doing": running.get(stage) or (entry.get("doing") if live else None),
+            "turnStartedAt": at if busy else None,
         })
     return out
 
@@ -682,6 +757,78 @@ def stage_sessions(entry, path):
 def role_effort(role):
     definition = agent_definition(role)
     return front_matter_field(read_text(definition), "effort") or None if definition else None
+
+
+BACKGROUND_ID = re.compile(r"background (?:with ID: |\(ID: )(\w+)")
+TASK_OUTPUT = re.compile(r"/claude-\d+/[^/]+/([0-9a-f-]{36})/tasks/(\w+)\.output$")
+FOLLOWER = re.compile(r"\btail\s+(?:\S+\s+)*-\w*[fF]\b|\blogs\s+(?:\S+\s+)*(?:-f|--follow)\b|--watch\b")
+MAX_WAIT_SECONDS = 2 * 3600
+PROC = Path("/proc")
+
+
+def held_outputs():
+    """{(session id, task id): pids} for every background task output a live process still writes to."""
+    held = {}
+    for proc in PROC.iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            match = TASK_OUTPUT.search(os.readlink(proc / "fd" / "1"))
+        except OSError:
+            continue
+        if match:
+            held.setdefault(match.groups(), []).append(proc)
+    return held
+
+
+def listening_sockets():
+    inodes = set()
+    for table in ("net/tcp", "net/tcp6"):
+        for row in read_text(PROC / table).splitlines()[1:]:
+            columns = row.split()
+            if columns[3] == "0A":
+                inodes.add(f"socket:[{columns[9]}]")
+    return inodes
+
+
+def is_endless(proc, listening):
+    """A server or a log follower never finishes, so nobody is waiting for it."""
+    try:
+        command = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        sockets = {os.readlink(fd) for fd in (proc / "fd").iterdir()}
+    except OSError:
+        return False
+    return bool(FOLLOWER.search(command) or sockets & listening)
+
+
+def started_at(proc):
+    try:
+        return proc.stat().st_mtime
+    except OSError:
+        return time.time()
+
+
+def waiting_commands():
+    """{session id: [(task id, started ms)]} for background commands that are still expected to finish."""
+    if not PROC.is_dir():
+        return {}
+    listening = listening_sockets()
+    waiting = {}
+    for (session_id, task_id), procs in held_outputs().items():
+        since = min(started_at(proc) for proc in procs)
+        if time.time() - since > MAX_WAIT_SECONDS or any(is_endless(proc, listening) for proc in procs):
+            continue
+        waiting.setdefault(session_id, []).append((task_id, since * 1000))
+    return waiting
+
+
+def command_wait(tracker, name, commands):
+    """The live entry of an idle session that waits on background commands."""
+    task_id, since = min(commands, key=lambda command: command[1])
+    label = tracker.command_labels.get(task_id) or "Bash"
+    more = f" (+{len(commands) - 1})" if len(commands) > 1 else ""
+    return {"kind": "command", "name": tracker.title() or name, "parent": "", "doing": label + more,
+            "at": since, "stage": tracker.current_stage}
 
 
 def read_sessions():
@@ -697,6 +844,7 @@ def read_sessions():
     orchestrators = []
     stage_inputs = []
     live = []
+    commands = waiting_commands()
     for item in raw:
         name = item.get("name") or ""
         role = role_of(name)
@@ -722,6 +870,8 @@ def read_sessions():
         }
         if path:
             live += live_subagents(path, name)
+            if item.get("status") != "busy" and path.stem in commands:
+                live.append(command_wait(tracker, name, commands[path.stem]))
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
         elif path and usage_of(path).is_orchestrator():
@@ -1294,9 +1444,10 @@ def update_activity(sessions, now):
 
 
 def live_as_agents(snapshot):
-    """Busy sessions outside the funnel and running subagents also count as work for the activity clock."""
+    """Busy sessions outside the funnel and running subagents also count as work for the activity clock.
+    Sessions that only wait on a command do not."""
     return [{"status": "working", "busy": True, "turnStartedAt": a.get("at") or None}
-            for a in snapshot.get("live", [])]
+            for a in snapshot.get("live", []) if a.get("kind") != "command"]
 
 
 def tracked_agents(snapshot):
