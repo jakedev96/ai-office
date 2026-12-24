@@ -1036,7 +1036,7 @@ const STRINGS = {
     noEvents: "No events yet. They show up when the orchestrator dispatches something.",
     noTasks: "No tasks in", archive: "archive", confirm: "confirm?", activeTask: "a session for this task is still active",
     moveToArchive: "move to _archive/", waitingHandoffs: "waiting for handoffs…", cannotOpen: "Could not open.",
-    free: "free", activeCount: (a, n) => `${a} active · ${n} session(s)`, clickToAnswer: "click to answer",
+    free: "free", command: "waiting on a command", commandCount: (n) => `${n} waiting on a command`, activeCount: (a, n) => `${a} active · ${n} session(s)`, clickToAnswer: "click to answer",
     supervising: "supervising", noActive: "no active tasks", open: "open", error: "error",
     skills: "skills", skillsOf: "model and skills of", model: "model", inherited: "inherited",
     referencedSkills: "referenced skills", noSkills: "No skills referenced by this agent.", loading: "loading…",
@@ -1085,7 +1085,7 @@ const STRINGS = {
     noEvents: "Sem eventos ainda. Eles aparecem quando o orquestrador despachar algo.",
     noTasks: "Nenhuma tarefa em", archive: "arquivar", confirm: "confirmar?", activeTask: "há sessão ativa dessa tarefa",
     moveToArchive: "mover para _archive/", waitingHandoffs: "aguardando handoffs…", cannotOpen: "Não foi possível abrir.",
-    free: "livre", activeCount: (a, n) => `${a} ativa(s) · ${n} sessão(ões)`, clickToAnswer: "clique para responder",
+    free: "livre", command: "aguardando comando", commandCount: (n) => `${n} aguardando comando`, activeCount: (a, n) => `${a} ativa(s) · ${n} sessão(ões)`, clickToAnswer: "clique para responder",
     supervising: "acompanhando", noActive: "sem tarefas ativas", open: "abrir", error: "erro",
     skills: "skills", skillsOf: "ver modelo e skills de", model: "modelo", inherited: "herdado",
     referencedSkills: "skills citadas", noSkills: "Nenhuma skill citada no agente.", loading: "carregando…",
@@ -3226,7 +3226,9 @@ function renderDesks(sessions) {
       sub.textContent = t("clickToAnswer");
     } else {
       sub.className = "sub";
-      sub.textContent = list.length ? t("activeCount", active, list.length) : t("free");
+      const waiting = waitingOn(role);
+      sub.textContent = [list.length ? t("activeCount", active, list.length) : "", waiting ? t("commandCount", waiting) : ""]
+        .filter(Boolean).join(" · ") || t("free");
     }
     renderBoxes(desk, role, list);
     const tokensLine = desk.querySelector(".tokens");
@@ -3238,7 +3240,9 @@ function renderDesks(sessions) {
   });
   const bossBusy = lastOrchestrators.some((o) => o.busy || o.status === "working");
   boss.className = "desk boss" + (anyActive || bossBusy ? " working" : "");
-  boss.querySelector(".sub").textContent = anyActive ? t("supervising") : bossBusy ? t("working") : t("noActive");
+  const bossWaiting = waitingOn("orchestrator");
+  boss.querySelector(".sub").textContent = anyActive ? t("supervising") : bossBusy ? t("working")
+    : bossWaiting ? t("commandCount", bossWaiting) : t("noActive");
   const bossTokens = boss.querySelector(".tokens");
   bossTokens.textContent = deskTokensLine(lastOrchestrators);
   bossTokens.title = lastOrchestrators.map(describeTokens).join("\n\n");
@@ -3293,6 +3297,9 @@ function setupPipFontButtons(doc) {
   });
 }
 
+const deskOf = (agent) => (roles.includes(agent.stage) ? agent.stage : "orchestrator");
+const waitingOn = (key) => lastLive.filter((a) => a.kind === "command" && deskOf(a) === key).length;
+
 function pipActive() {
   const subs = lastLive.filter((a) => a.kind === "subagent");
   const subStages = new Set(subs.map((a) => (roles.includes(a.stage) ? a.stage : "orchestrator")));
@@ -3314,6 +3321,8 @@ function pipActive() {
   const parents = new Set(subs.map((a) => a.parent));
   lastLive.filter((a) => a.kind === "session" && !parents.has(a.name))
     .forEach((a) => items.push({ key: "orchestrator", state: "working", detail: a.name, doing: a.doing, at: a.at, rank: 1 }));
+  lastLive.filter((a) => a.kind === "command")
+    .forEach((a) => items.push({ key: deskOf(a), state: "command", detail: a.name, doing: a.doing, at: a.at, rank: 2 }));
   return items.sort((a, b) => (a.state === "blocked" ? 0 : 1) - (b.state === "blocked" ? 0 : 1) || a.rank - b.rank || b.at - a.at);
 }
 
@@ -3392,17 +3401,17 @@ function pipSpeechOf(item) {
     : PIP_CLEAN(item.activity || item.doing);
   if (!text) return null;
   const options = blocked ? ((item.waiting && item.waiting.options) || []).filter(Boolean) : [];
-  return { blocked, text, options: blocked && !options.length ? [t("clickToAnswer")] : options };
+  return { blocked, command: item.state === "command", text, options: blocked && !options.length ? [t("clickToAnswer")] : options };
 }
 
 function buildPipSpeech(doc, item, maxOptions) {
   const speech = pipSpeechOf(item);
   if (!speech) return null;
   const box = doc.createElement("div");
-  box.className = "speech" + (speech.blocked ? " waiting" : "");
+  box.className = "speech" + (speech.blocked ? " waiting" : speech.command ? " command" : "");
   const who = doc.createElement("div");
   who.className = "who";
-  who.append(doc.createElement("b"), Object.assign(doc.createElement("span"), { textContent: speech.blocked ? t("blocked") : t("working") }));
+  who.append(doc.createElement("b"), Object.assign(doc.createElement("span"), { textContent: speech.blocked ? t("blocked") : speech.command ? t("command") : t("working") }));
   const text = doc.createElement("div");
   text.className = "stext";
   text.textContent = speech.text;
@@ -3425,7 +3434,7 @@ function buildPipSpeech(doc, item, maxOptions) {
 
 function pipSpeechSignature(item) {
   const speech = pipSpeechOf(item);
-  return speech ? [speech.blocked, speech.text, speech.options.join("|")] : null;
+  return speech ? [speech.blocked, speech.command, speech.text, speech.options.join("|")] : null;
 }
 
 function renderPipList(box, doc, items) {
@@ -3601,6 +3610,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-
 .speech .who b { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); min-width: 5px; min-height: 5px; border-radius: 50%; flex: none; background: var(--working); animation: blink 1s infinite; }
 .speech.waiting .who { color: var(--blocked); font-weight: 600; }
 .speech.waiting .who b { background: var(--blocked); }
+.speech.command .who b { background: var(--muted); animation: none; }
+.tile.command { border-style: dashed; }
 .speech .stext { color: var(--ink); font-size: clamp(10px, calc(var(--u) * 4), 17px); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .speech .opts { display: flex; flex-direction: column; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * .9); }
 .speech .opts button { font: inherit; font-size: clamp(9px, calc(var(--u) * 3.4), 14px); text-align: left; padding: calc(var(--u) * .5) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.2); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

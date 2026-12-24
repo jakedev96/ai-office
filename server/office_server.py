@@ -273,6 +273,8 @@ class TranscriptUsage:
         self.last_at = None
         self.pending = {}
         self.last_label = None
+        self.bash_calls = {}
+        self.command_labels = {}
 
     def feed(self, path):
         try:
@@ -316,6 +318,7 @@ class TranscriptUsage:
                 for block in content:
                     if isinstance(block, dict) and block.get("type") == "tool_result":
                         self.pending.pop(block.get("tool_use_id"), None)
+                        self.name_command(block)
             if isinstance(content, str) and "<command-name>" in content:
                 for name in re.findall(r"<command-name>/?([^<]+)</command-name>", content):
                     if skill_matches(name.strip()):
@@ -359,6 +362,15 @@ class TranscriptUsage:
                     self.loaded_orchestrator = True
                     break
 
+    def name_command(self, result):
+        """Tie a background task id to the description of the Bash call that started it."""
+        description = self.bash_calls.pop(result.get("tool_use_id"), None)
+        if description is None:
+            return
+        started = BACKGROUND_ID.search(json.dumps(result.get("content")))
+        if started:
+            self.command_labels[started.group(1)] = description
+
     def track_activity(self, content):
         if not isinstance(content, list):
             return
@@ -367,6 +379,8 @@ class TranscriptUsage:
                 continue
             if block.get("type") == "tool_use":
                 self.pending[block.get("id")] = {"name": block.get("name"), "input": block.get("input") or {}}
+                if block.get("name") == "Bash":
+                    self.bash_calls[block.get("id")] = str((block.get("input") or {}).get("description") or "")
                 self.last_label = tool_label(block.get("name"), block.get("input") or {})
             elif block.get("type") == "text" and (block.get("text") or "").strip():
                 self.last_label = shorten(block["text"].strip().splitlines()[0])
@@ -725,6 +739,78 @@ def role_effort(role):
     return front_matter_field(read_text(definition), "effort") or None if definition else None
 
 
+BACKGROUND_ID = re.compile(r"background (?:with ID: |\(ID: )(\w+)")
+TASK_OUTPUT = re.compile(r"/claude-\d+/[^/]+/([0-9a-f-]{36})/tasks/(\w+)\.output$")
+FOLLOWER = re.compile(r"\btail\s+(?:\S+\s+)*-\w*[fF]\b|\blogs\s+(?:\S+\s+)*(?:-f|--follow)\b|--watch\b")
+MAX_WAIT_SECONDS = 2 * 3600
+PROC = Path("/proc")
+
+
+def held_outputs():
+    """{(session id, task id): pids} for every background task output a live process still writes to."""
+    held = {}
+    for proc in PROC.iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            match = TASK_OUTPUT.search(os.readlink(proc / "fd" / "1"))
+        except OSError:
+            continue
+        if match:
+            held.setdefault(match.groups(), []).append(proc)
+    return held
+
+
+def listening_sockets():
+    inodes = set()
+    for table in ("net/tcp", "net/tcp6"):
+        for row in read_text(PROC / table).splitlines()[1:]:
+            columns = row.split()
+            if columns[3] == "0A":
+                inodes.add(f"socket:[{columns[9]}]")
+    return inodes
+
+
+def is_endless(proc, listening):
+    """A server or a log follower never finishes, so nobody is waiting for it."""
+    try:
+        command = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        sockets = {os.readlink(fd) for fd in (proc / "fd").iterdir()}
+    except OSError:
+        return False
+    return bool(FOLLOWER.search(command) or sockets & listening)
+
+
+def started_at(proc):
+    try:
+        return proc.stat().st_mtime
+    except OSError:
+        return time.time()
+
+
+def waiting_commands():
+    """{session id: [(task id, started ms)]} for background commands that are still expected to finish."""
+    if not PROC.is_dir():
+        return {}
+    listening = listening_sockets()
+    waiting = {}
+    for (session_id, task_id), procs in held_outputs().items():
+        since = min(started_at(proc) for proc in procs)
+        if time.time() - since > MAX_WAIT_SECONDS or any(is_endless(proc, listening) for proc in procs):
+            continue
+        waiting.setdefault(session_id, []).append((task_id, since * 1000))
+    return waiting
+
+
+def command_wait(tracker, name, commands):
+    """The live entry of an idle session that waits on background commands."""
+    task_id, since = min(commands, key=lambda command: command[1])
+    label = tracker.command_labels.get(task_id) or "Bash"
+    more = f" (+{len(commands) - 1})" if len(commands) > 1 else ""
+    return {"kind": "command", "name": tracker.title() or name, "parent": "", "doing": label + more,
+            "at": since, "stage": tracker.current_stage}
+
+
 def read_sessions():
     try:
         out = subprocess.run(
@@ -738,6 +824,7 @@ def read_sessions():
     orchestrators = []
     stage_inputs = []
     live = []
+    commands = waiting_commands()
     for item in raw:
         name = item.get("name") or ""
         role = role_of(name)
@@ -763,6 +850,8 @@ def read_sessions():
         }
         if path:
             live += live_subagents(path, name)
+            if item.get("status") != "busy" and path.stem in commands:
+                live.append(command_wait(tracker, name, commands[path.stem]))
         if item.get("kind") == "background" and role is not None:
             sessions.append({**entry, "role": role})
         elif path and usage_of(path).is_orchestrator():
@@ -1335,9 +1424,10 @@ def update_activity(sessions, now):
 
 
 def live_as_agents(snapshot):
-    """Busy sessions outside the funnel and running subagents also count as work for the activity clock."""
+    """Busy sessions outside the funnel and running subagents also count as work for the activity clock.
+    Sessions that only wait on a command do not."""
     return [{"status": "working", "busy": True, "turnStartedAt": a.get("at") or None}
-            for a in snapshot.get("live", [])]
+            for a in snapshot.get("live", []) if a.get("kind") != "command"]
 
 
 def tracked_agents(snapshot):
